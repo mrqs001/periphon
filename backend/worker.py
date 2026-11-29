@@ -3,6 +3,12 @@
 import argparse
 import json
 
+import gi
+
+# Solaar imports Gdk/Gtk through its settings tables. This hardware worker
+# runs those imports on an I/O thread and never needs a display connection.
+gi.disable_legacy_autoinit()
+
 from periphon_backend.app import WorkerApp
 from periphon_backend.linux.bluez import BlueZ
 from periphon_backend.linux.preferences import Preferences
