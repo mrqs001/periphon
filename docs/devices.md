@@ -1,6 +1,6 @@
 # Add a device
 
-A provider discovers physical devices, reports their controls and confirms edits against the hardware. The Rune device picker and settings view consume those reports. The installer includes every Python module under `backend/periphon_backend/` automatically.
+A provider discovers physical devices, reports their controls and confirms edits against the hardware. The Rune device picker and settings view consume those reports. Register the provider with a normal Python import. The bundle builder follows those imports and packages the registered models.
 
 ## Another Logitech model
 

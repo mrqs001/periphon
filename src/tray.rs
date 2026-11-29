@@ -80,7 +80,18 @@ const ICON: &[u8] = include_bytes!("../assets/periphon.svg");
 // Rune registers a StatusNotifierItem even if no panel currently consumes it.
 // Keep a windowless app only while the desktop actually offers a tray.
 fn bus_flag(args: &[&str]) -> bool {
-    Command::new("busctl")
+    let runtime = std::env::current_exe()
+        .ok()
+        .map(|exe| exe.with_file_name("runtime").join("_internal"))
+        .filter(|dir| dir.is_dir());
+    let mut command = if let Some(dir) = runtime {
+        let mut cmd = Command::new(dir.join("bin/busctl"));
+        cmd.env("LD_LIBRARY_PATH", dir);
+        cmd
+    } else {
+        Command::new("busctl")
+    };
+    command
         .args(["--user", "--timeout=1s", "--no-pager"])
         .args(args)
         .output()

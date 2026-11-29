@@ -204,7 +204,7 @@ class HostTests(unittest.TestCase):
         path = preferences.CONFIG_HOME / "systemd" / "user" / systemd.SERVICE
         with mock.patch.object(systemd, "call", return_value="") as cmd:
             with mock.patch.dict(os.environ, {"XDG_DATA_HOME": self.dir.name}):
-                installed = Path(self.dir.name) / "rune-headset/current/backend/worker.py"
+                installed = Path(self.dir.name) / "rune-headset/current/runtime/periphon-worker"
                 installed.parent.mkdir(parents=True)
                 installed.touch()
                 systemd.configure_service(True)

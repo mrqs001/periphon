@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+target=${CARGO_TARGET_DIR:-target}
+bundle="dist/periphon-linux-$(uname -m)"
+cargo build --release --locked
+mkdir -p "$bundle/assets"
+./packaging/build-runtime "$bundle"
+install -m755 "$target/release/periphon" "$bundle/periphon"
+install -m755 install "$bundle/install"
+install -m644 assets/periphon.svg "$bundle/assets/"
+install -m644 THIRD-PARTY.txt packaging/42-periphon.rules "$bundle/"
+tar --owner=0 --group=0 --numeric-owner -C dist -czf "$bundle.tar.gz" "$(basename "$bundle")"

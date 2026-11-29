@@ -27,11 +27,12 @@ To support another model, add it to an existing provider. For a new protocol, im
 
 ## Install
 
-Build from a clone with Rust, Cargo, a C toolchain and pkg-config. At runtime, Periphon uses system Python 3.11+, PyGObject and a Vulkan-capable driver. For Logitech devices, install Solaar (tested with 1.1.20). For Bose headphones, install BlueZ and `pactl` with PipeWire-Pulse or PulseAudio.
+Extract a Periphon Linux bundle and run the installer from the extracted directory.
 
 ```sh
-cargo build --release --locked
 ./install --autostart
 ```
 
-Open **Periphon** from the applications menu. The `--autostart` option also starts it in a StatusNotifier-compatible tray at login. For a fresh menu-only installation, run `./install`.
+The bundle includes its Python runtime, Logitech HID++ driver and audio client. Open **Periphon** from your applications menu. Use `--autostart` to launch in the system tray at login. Bluetooth and audio use your desktop’s existing services.
+
+[Build a bundle from source or enable device access](docs/packaging.md)

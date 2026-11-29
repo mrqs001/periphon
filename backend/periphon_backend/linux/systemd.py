@@ -23,9 +23,14 @@ def configure_service(enabled, refresh=False):
     # Verify that a user manager is reachable before creating a unit.
     call(*ctl, "show", "--property=Version", "--value")
     data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    installed = data_home / "rune-headset" / "current" / "backend" / "worker.py"
-    worker = installed if installed.is_file() else Path(__file__).resolve().parents[2] / "worker.py"
-    command = f"{systemd_argument(sys.executable)} {systemd_argument(worker)} --reconnect"
+    installed = data_home / "rune-headset/current/runtime/periphon-worker"
+    if installed.is_file():
+        program = [installed]
+    elif getattr(sys, "frozen", False):
+        program = [sys.executable]
+    else:
+        program = [sys.executable, Path(__file__).resolve().parents[2] / "worker.py"]
+    command = " ".join(systemd_argument(arg) for arg in program) + " --reconnect"
     unit = (f"[Unit]\nDescription=Reconnect Bose headphones\n\n[Service]\n"
             f"ExecStart={command}\nRestart=on-failure\nRestartSec=8\n\n[Install]\n"
             "WantedBy=default.target\n")

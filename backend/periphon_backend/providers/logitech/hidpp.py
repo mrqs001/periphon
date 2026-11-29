@@ -58,7 +58,7 @@ class HidppTransport:
         try:
             from logitech_receiver import base, device, hidpp20, receiver, settings_templates
         except ImportError as exc:
-            raise RuntimeError("Install Solaar with your system package manager for Logitech controls.") from exc
+            raise RuntimeError("The bundled Logitech driver could not load. Reinstall the Periphon bundle.") from exc
         self.base = base
         try:
             self.open_device = device.create_device
@@ -131,7 +131,7 @@ class HidppTransport:
                 # A USB unplug or Bluetooth teardown can race enumeration.
                 self.drop_root(path)
         if denied:
-            self.discovery_warning = ("Linux denied access to a Logitech device. Install Solaar's udev rules "
+            self.discovery_warning = ("Linux denied access to a Logitech device. Install Periphon’s supplied udev rule (42-periphon.rules) "
                                       "and reconnect the receiver or Bluetooth device.")
             if not active:
                 raise PermissionError(self.discovery_warning)

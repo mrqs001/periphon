@@ -10,7 +10,7 @@ use rune::Waker;
 
 pub fn worker_path() -> io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
-    let adjacent = exe.with_file_name("backend").join("worker.py");
+    let adjacent = exe.with_file_name("runtime").join("periphon-worker");
     if adjacent.is_file() {
         return Ok(adjacent);
     }
@@ -47,9 +47,7 @@ pub struct Bridge {
 
 impl Bridge {
     pub fn start(wake: Waker) -> io::Result<Self> {
-        let mut child = Command::new("/usr/bin/python3")
-            .args(["-B", "-u"])
-            .arg(worker_path()?)
+        let mut child = Command::new(worker_path()?)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;

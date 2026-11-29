@@ -23,13 +23,21 @@ class InstallTest(unittest.TestCase):
             src = test / "source"
             src.mkdir()
             app_started = test / "started"
-            bundle = runpy.run_path(str(PROJECT / "install"))["runtime_files"](PROJECT)
-            for item in bundle:
-                if item != "periphon":
-                    (src / item).parent.mkdir(parents=True, exist_ok=True)
-                    (src / item).write_text("test fixture")
-            executable = src / "target/release/periphon"
-            executable.parent.mkdir(parents=True)
+            driver = src / "runtime/periphon-worker"
+            driver.parent.mkdir()
+            installer = PROJECT / "backend/periphon_backend/installer.py"
+            driver.write_text("#!/usr/bin/python3\nimport runpy, sys\nfrom pathlib import Path\n"
+                              f"runpy.run_path({str(installer)!r})['install']("
+                              "Path(__file__).resolve().parents[1], '--autostart' in sys.argv)\n")
+            driver.chmod(0o755)
+            for path in ("assets/periphon.svg", "THIRD-PARTY.txt", "42-periphon.rules",
+                         "runtime/_internal/driver.data"):
+                file = src / path
+                file.parent.mkdir(exist_ok=True, parents=True)
+                file.write_text("test fixture")
+            (src / "runtime/_internal/alias").symlink_to("driver.data")
+            bundle = runpy.run_path(str(installer))["runtime_files"](src)
+            executable = src / "periphon"
             executable.write_text(
                 '#!/usr/bin/python3\nfrom pathlib import Path\nimport sys\n'
                 f'Path({str(app_started)!r}).write_text(repr(sys.argv[1:]))\n'
@@ -55,22 +63,15 @@ class InstallTest(unittest.TestCase):
             self.assertEqual((old / "quietcoil").resolve(), old / "periphon")
             self.assertEqual((old / "headset").resolve(), old / "periphon")
             self.assertEqual((old / "headset.svg").resolve(), old / "assets/periphon.svg")
-            external_target = test / "external target"
-            executable.parent.parent.rename(external_target)
-            env["CARGO_TARGET_DIR"] = str(external_target)
-            (src / "backend/worker.py").write_text("next version")
+            self.assertTrue((old / "runtime/_internal/alias").is_symlink())
+            self.assertTrue(os.access(old / "runtime/periphon-worker", os.X_OK))
+            (src / "runtime/_internal/driver.data").write_text("next version")
             install()
             current = (root / "current").resolve()
             self.assertNotEqual(current, old)
-            self.assertEqual((old / "backend/worker.py").read_text(), "test fixture")
-            self.assertEqual((current / "backend/worker.py").read_text(), "next version")
+            self.assertEqual((old / "runtime/_internal/alias").read_text(), "test fixture")
+            self.assertEqual((current / "runtime/_internal/alias").read_text(), "next version")
             self.assertFalse(config.exists())
-            # A new provider module is picked up without editing the installer.
-            example = Path("backend/periphon_backend/providers/example/driver.py")
-            (src / example).parent.mkdir(parents=True)
-            (src / example).write_text("fixture provider")
-            install()
-            self.assertEqual((root / "current" / example).read_text(), "fixture provider")
 
             entry = data / "applications/io.github.headset.Control.desktop"
             def launch(desktop, arguments):

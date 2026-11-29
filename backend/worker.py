@@ -2,6 +2,8 @@
 """Periphon's Linux hardware worker."""
 import argparse
 import json
+import sys
+from pathlib import Path
 
 import gi
 
@@ -24,7 +26,13 @@ def main():
     mode.add_argument("--inspect-peripherals", action="store_true", help="read registered input providers once and exit")
     mode.add_argument("--reconnect", action="store_true", help="run the user reconnect service")
     mode.add_argument("--refresh-service", action="store_true", help="refresh an enabled login service after install")
+    mode.add_argument("--install", action="store_true", help="install this release bundle")
+    parser.add_argument("--autostart", action="store_true", help="start the installed app in the tray at login")
     args = parser.parse_args()
+    if args.install:
+        from periphon_backend.installer import install
+        install(Path(sys.executable).resolve().parents[1], args.autostart)
+        return
     if args.refresh_service:
         refresh_installed_service()
     elif args.inspect_peripherals:

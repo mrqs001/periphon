@@ -2,8 +2,12 @@
 import json
 import os
 import subprocess
+import sys
+from pathlib import Path
 from gi.repository import GLib
 from .commands import call
+
+PACTL = str(Path(sys._MEIPASS) / "bin/pactl") if getattr(sys, "frozen", False) else "pactl"
 
 EMPTY_AUDIO = dict(available=False, volume=None, muted=None, codec=None, profile=None, error=None)
 
@@ -18,7 +22,7 @@ def target_sink(sinks, address):
     return None
 
 def audio_snapshot(address):
-    sink = target_sink(json.loads(call("pactl", "-f", "json", "list", "sinks")), address)
+    sink = target_sink(json.loads(call(PACTL, "-f", "json", "list", "sinks")), address)
     if not sink:
         return None, EMPTY_AUDIO.copy()
     levels = [v["value"] for v in sink["volume"].values()]
@@ -50,11 +54,11 @@ class AudioOutput:
         if action == "setVolume":
             if type(value) is not int or not 0 <= value <= 100:
                 raise ValueError("Volume must be a whole number from 0 to 100.")
-            call("pactl", "set-sink-volume", self.sink, f"{value}%")
+            call(PACTL, "set-sink-volume", self.sink, f"{value}%")
         else:
             if type(value) is not bool:
                 raise ValueError("Mute expects a boolean.")
-            call("pactl", "set-sink-mute", self.sink, "1" if value else "0")
+            call(PACTL, "set-sink-mute", self.sink, "1" if value else "0")
         self.read(address)
         audio = self.state
         if not audio["available"]:
@@ -87,7 +91,7 @@ class AudioMonitor:
             return True
         # Periodic snapshots remain available if the audio server is absent.
         try:
-            self.pulse = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
+            self.pulse = subprocess.Popen([PACTL, "subscribe"], stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"})
         except OSError:
             return True
