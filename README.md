@@ -1,23 +1,37 @@
 # Periphon
 
-A native Linux app for **Logitech MX mice and keyboards** and **Bose QuietComfort Ultra headphones**. Pick a device from one window, change its settings, and check its battery in the system tray. Periphon reads settings directly from the hardware over **Logi Bolt** or **Bluetooth**.
+Periphon is a modular peripheral manager for Linux. Switch between connected devices in one native window, adjust the settings each device reports, and check battery levels from the system tray.
 
-| Bose QuietComfort Ultra (2nd Gen) | Logitech MX Master 3S | Logitech MX Keys S |
+## How device support works
+
+A **provider** discovers devices, reads their controls and writes settings back to the hardware. It describes each control as a switch, a list of choices or a stepped range. The Rust interface, built with [Rune](https://github.com/anomalyco/rune), turns those descriptions into controls and shows the values confirmed by the device.
+
+To support another model, add it to an existing provider. For a new protocol, implement a Python provider and register it. Both paths reuse the device picker, standard controls and installer. [Guide to adding a device](docs/devices.md) · [Browse providers](backend/periphon_backend/providers/)
+
+## Supported devices
+
+| Device | Tested connection | Controls include |
 | --- | --- | --- |
-| [![Headphone listening modes and noise cancellation](docs/images/headphones.png)](docs/images/headphones.png) | [![Mouse DPI, SmartShift and scrolling controls](docs/images/mouse.png)](docs/images/mouse.png) | [![Keyboard Fn-row and backlight controls](docs/images/keyboard.png)](docs/images/keyboard.png) |
-| Quiet, Aware, Immersion, Cinema, custom modes, multipoint and Bluetooth auto-reconnect. | 200–8,000 DPI, MagSpeed wheel mode, SmartShift, thumb-wheel direction and auxiliary button actions. | Fn-row behavior, OS layout, backlight mode, brightness and timeouts. |
+| Bose QuietComfort Ultra Headphones (2nd Gen) | Bluetooth | Listening modes, noise cancellation, auto-reconnect |
+| Logitech MX Master 3S | Bluetooth, Logi Bolt | Pointer sensitivity (DPI), SmartShift, scroll direction |
+| Logitech MX Keys S | Logi Bolt | Function row, backlight mode, brightness and timeouts |
 
-Controls appear when the device reports support. Bolt peripherals reconnect through the receiver when they wake. For direct Bluetooth, pair in your desktop’s Bluetooth settings. Bose firmware updates and ActiveSense editing use the Bose app.
+<details>
+<summary>Screenshots</summary>
+
+<a href="docs/images/headphones.png"><img src="docs/images/headphones.png" width="29%" alt="Headphone listening modes"></a>
+<a href="docs/images/mouse.png"><img src="docs/images/mouse.png" width="29%" alt="Mouse pointer and scrolling controls"></a>
+<a href="docs/images/keyboard.png"><img src="docs/images/keyboard.png" width="29%" alt="Keyboard backlight controls"></a>
+
+</details>
 
 ## Install
 
-From a clone of this repository, build with Rust, Cargo, a C toolchain and pkg-config. The app uses system Python 3.11+ with PyGObject and a Vulkan-capable driver. Install **Solaar** for Logitech HID++ controls (tested with 1.1.20). Bose support uses **BlueZ** and **pactl** with PipeWire-Pulse or PulseAudio.
+Build from a clone with Rust, Cargo, a C toolchain and pkg-config. At runtime, Periphon uses system Python 3.11+, PyGObject and a Vulkan-capable driver. For Logitech devices, install Solaar (tested with 1.1.20). For Bose headphones, install BlueZ and `pactl` with PipeWire-Pulse or PulseAudio.
 
 ```sh
 cargo build --release --locked
 ./install --autostart
 ```
 
-Open **Periphon** from the applications menu. The login option starts it in a StatusNotifier-compatible tray. For a fresh menu-only install, use `./install`. Enable Bose background reconnect in **Settings → Auto-reconnect** on a desktop with a systemd user session.
-
-Built with [Rune](https://github.com/anomalyco/rune). [Contributing](CONTRIBUTING.md) · [Device providers](docs/devices.md) · [Bose protocol notes](docs/bose-protocol.md) · [Solaar device support](https://pwr-solaar.github.io/Solaar/devices/)
+Open **Periphon** from the applications menu. The `--autostart` option also starts it in a StatusNotifier-compatible tray at login. For a fresh menu-only installation, run `./install`.
