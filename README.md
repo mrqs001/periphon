@@ -27,7 +27,7 @@ To support another model, add it to an existing provider. For a new protocol, im
 
 ## Install
 
-Extract a Periphon Linux bundle and run the installer from the extracted directory.
+[Download Periphon for Linux x86-64](https://github.com/mrqs001/periphon/releases/latest/download/periphon-linux-x86_64.tar.gz) (glibc 2.44 or newer). Extract the archive and run the installer from the extracted directory.
 
 ```sh
 ./install --autostart
@@ -36,3 +36,5 @@ Extract a Periphon Linux bundle and run the installer from the extracted directo
 The bundle includes its Python runtime, Logitech HID++ driver and audio client. Open **Periphon** from your applications menu. Use `--autostart` to launch in the system tray at login. Bluetooth and audio use your desktop’s existing services.
 
 [Build a bundle from source or enable device access](docs/packaging.md)
+
+Periphon is licensed under [GPL-3.0-or-later](LICENSE). Bundled components retain their upstream licenses.

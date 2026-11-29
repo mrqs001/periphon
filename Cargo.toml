@@ -1,6 +1,7 @@
 [package]
 name = "periphon"
 version = "0.1.0"
+license = "GPL-3.0-or-later"
 edition = "2024"
 publish = false
 description = "Linux peripheral controller for Bose QuietComfort Ultra headphones and Logitech MX mice and keyboards"

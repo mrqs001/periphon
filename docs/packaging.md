@@ -24,3 +24,8 @@ sudo udevadm control --reload-rules
 ```
 
 The rule grants the active local user access to Logi Bolt and the Bluetooth MX Master 3S. Additional HID devices may need their own match.
+
+
+## Logitech integration
+
+Periphon defines the MX models, selects the controls each device supports, validates changes and reads values back. Its Python worker calls the upstream Solaar HID++ library to discover Logitech receivers and devices and exchange protocol messages. Solaar’s desktop app and command-line interface are excluded from the bundle. [Periphon model code](../backend/periphon_backend/providers/logitech/) · [Solaar source](https://github.com/pwr-Solaar/Solaar)

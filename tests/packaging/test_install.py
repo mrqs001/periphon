@@ -30,7 +30,7 @@ class InstallTest(unittest.TestCase):
                               f"runpy.run_path({str(installer)!r})['install']("
                               "Path(__file__).resolve().parents[1], '--autostart' in sys.argv)\n")
             driver.chmod(0o755)
-            for path in ("assets/periphon.svg", "THIRD-PARTY.txt", "42-periphon.rules",
+            for path in ("assets/periphon.svg", "LICENSE", "THIRD-PARTY.txt", "42-periphon.rules",
                          "runtime/_internal/driver.data"):
                 file = src / path
                 file.parent.mkdir(exist_ok=True, parents=True)

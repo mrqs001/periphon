@@ -12,7 +12,7 @@ DESKTOP_ID = "io.github.headset.Control.desktop"
 
 
 def runtime_files(source):
-    fixed = ["periphon", "assets/periphon.svg", "THIRD-PARTY.txt", "42-periphon.rules"]
+    fixed = ["periphon", "assets/periphon.svg", "LICENSE", "THIRD-PARTY.txt", "42-periphon.rules"]
     if not (source / "runtime/periphon-worker").is_file():
         raise OSError("Periphon's bundled hardware runtime is missing.")
     return fixed + sorted(p.relative_to(source).as_posix() for p in (source / "runtime").rglob("*")
