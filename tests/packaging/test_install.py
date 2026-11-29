@@ -8,9 +8,12 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from gi.repository import GioUnix
+try:
+    from gi.repository.GioUnix import DesktopAppInfo
+except ImportError:
+    from gi.repository.Gio import DesktopAppInfo
 
-PROJECT = Path(__file__).resolve().parents[1]
+PROJECT = Path(__file__).resolve().parents[2]
 
 
 class InstallTest(unittest.TestCase):
@@ -18,13 +21,14 @@ class InstallTest(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             test = Path(tmp)
             src = test / "source"
-            (src / "workers").mkdir(parents=True)
+            src.mkdir()
             app_started = test / "started"
-            bundle = runpy.run_path(str(PROJECT / "install"))["BUNDLE"]
+            bundle = runpy.run_path(str(PROJECT / "install"))["runtime_files"](PROJECT)
             for item in bundle:
-                if item != "quietcoil":
+                if item != "periphon":
+                    (src / item).parent.mkdir(parents=True, exist_ok=True)
                     (src / item).write_text("test fixture")
-            executable = src / "target/release/quietcoil"
+            executable = src / "target/release/periphon"
             executable.parent.mkdir(parents=True)
             executable.write_text(
                 '#!/usr/bin/python3\nfrom pathlib import Path\nimport sys\n'
@@ -46,26 +50,33 @@ class InstallTest(unittest.TestCase):
             old = (root / "current").resolve()
             self.assertEqual([old], list((root / "versions").iterdir()))
             for item in bundle:
-                source = executable if item == "quietcoil" else src / item
+                source = executable if item == "periphon" else src / item
                 self.assertEqual((old / item).read_bytes(), source.read_bytes())
-            self.assertEqual((old / "headset").resolve(), old / "quietcoil")
-            self.assertEqual((old / "headset.svg").resolve(), old / "quietcoil.svg")
+            self.assertEqual((old / "quietcoil").resolve(), old / "periphon")
+            self.assertEqual((old / "headset").resolve(), old / "periphon")
+            self.assertEqual((old / "headset.svg").resolve(), old / "assets/periphon.svg")
             external_target = test / "external target"
             executable.parent.parent.rename(external_target)
             env["CARGO_TARGET_DIR"] = str(external_target)
-            (src / "workers/bose_modes.py").write_text("next version")
+            (src / "backend/worker.py").write_text("next version")
             install()
             current = (root / "current").resolve()
             self.assertNotEqual(current, old)
-            self.assertEqual((old / "workers/bose_modes.py").read_text(), "test fixture")
-            self.assertEqual((current / "workers/bose_modes.py").read_text(), "next version")
+            self.assertEqual((old / "backend/worker.py").read_text(), "test fixture")
+            self.assertEqual((current / "backend/worker.py").read_text(), "next version")
             self.assertFalse(config.exists())
+            # A new provider module is picked up without editing the installer.
+            example = Path("backend/periphon_backend/providers/example/driver.py")
+            (src / example).parent.mkdir(parents=True)
+            (src / example).write_text("fixture provider")
+            install()
+            self.assertEqual((root / "current" / example).read_text(), "fixture provider")
 
             entry = data / "applications/io.github.headset.Control.desktop"
             def launch(desktop, arguments):
                 app_started.unlink(missing_ok=True)
                 subprocess.run(["desktop-file-validate", desktop], check=True)
-                app = GioUnix.DesktopAppInfo.new_from_filename(str(desktop))
+                app = DesktopAppInfo.new_from_filename(str(desktop))
                 self.assertTrue(app.launch([], None))
                 for _ in range(40):
                     if app_started.exists() and app_started.read_text() == repr(arguments):

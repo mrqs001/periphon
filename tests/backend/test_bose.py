@@ -1,10 +1,13 @@
-"""Run with python3 -B workers/bose_test.py (no Bluetooth device required)."""
+"""Bose BMAP protocol and profile tests with simulated hardware."""
 
 import unittest
 from unittest.mock import Mock, patch
 
-import bose
-import bose_modes
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+from periphon_backend.providers.bose import modes as bose_modes, protocol as bose
 
 
 PREF = {
@@ -194,7 +197,7 @@ class Transport(unittest.TestCase):
         channel.stream, channel.buffer = Mock(), bytearray()
         channel.stream.recv.side_effect = [bytes.fromhex("0109030180000503"),
                                            bytes.fromhex("03313032")]
-        with patch("bose.select.select", return_value=([], [], [])):
+        with patch("periphon_backend.providers.bose.protocol.select.select", return_value=([], [], [])):
             self.assertEqual(b"102", channel.exchange(bose.FIRMWARE))
         channel.stream.sendall.assert_called_once_with(bytes.fromhex("00050100"))
 

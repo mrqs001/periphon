@@ -1,8 +1,9 @@
 [package]
-name = "quietcoil"
+name = "periphon"
 version = "0.1.0"
 edition = "2024"
 publish = false
+description = "Linux peripheral controller for Bose QuietComfort Ultra headphones and Logitech MX mice and keyboards"
 
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }

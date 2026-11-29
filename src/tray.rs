@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::process::Command;
 
-use crate::State;
+use crate::state::{self, State};
 
 use rune::{App, AppSpec, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec};
 
@@ -12,43 +12,60 @@ thread_local! {
 }
 
 pub fn poll(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
-    let changed = crate::poll(s, clock, tx);
+    let changed = state::poll(s, clock, tx);
     if changed {
         TRAY.with_borrow_mut(|slot| {
             let Some((icon, previous)) = slot else { return };
-            let status = if !s.loaded {
-                if s.notice.is_some() {
-                    "Service offline"
+            let mut lines = vec!["Periphon".to_string()];
+            if s.knows_headset() {
+                let mut parts = vec!["QuietComfort Ultra".to_string()];
+                if s.headset.connected {
+                    if let Some(level) = s
+                        .headset
+                        .battery
+                        .map(u64::from)
+                        .or_else(|| s.headset.vendor.info["battery"].as_u64())
+                    {
+                        parts.push(format!("{level}%"));
+                    }
+                    if let Some(mode) = s
+                        .headset
+                        .vendor
+                        .controls
+                        .iter()
+                        .find(|c| c.id == "mode")
+                        .and_then(|c| c.options.iter().find(|o| o.value == c.value))
+                    {
+                        parts.push(mode.label.clone());
+                    }
+                    if parts.len() == 1 {
+                        parts.push("Connected".into());
+                    }
                 } else {
-                    "Checking connection"
+                    parts.push("Offline".into());
                 }
-            } else if s.device.connected {
-                "Connected"
-            } else {
-                "Disconnected"
-            };
-            let mut parts = vec!["Quietcoil".to_owned(), status.to_owned()];
-            if s.device.connected {
-                if let Some(battery) = s
-                    .device
-                    .battery
-                    .map(u64::from)
-                    .or_else(|| s.device.vendor.info["battery"].as_u64())
-                {
-                    parts.push(format!("{battery}%"));
-                }
-                if let Some(mode) = s
-                    .device
-                    .vendor
-                    .controls
-                    .iter()
-                    .find(|c| c.id == "mode")
-                    .and_then(|c| c.options.iter().find(|o| o.value == c.value))
-                {
-                    parts.push(mode.label.clone());
-                }
+                lines.push(parts.join(" · "));
             }
-            let tooltip = parts.join(" · ");
+            for p in &s.peripherals {
+                let status = if !p.connected {
+                    "Offline".into()
+                } else {
+                    p.battery
+                        .map_or_else(|| "Connected".into(), |v| format!("{v}%"))
+                };
+                lines.push(format!("{} · {status}", p.name));
+            }
+            if lines.len() == 1 {
+                lines.push(
+                    if s.headset_loaded && s.peripherals_loaded {
+                        "No devices found"
+                    } else {
+                        "Finding devices…"
+                    }
+                    .into(),
+                );
+            }
+            let tooltip = lines.join("\n");
             if tooltip != *previous {
                 icon.set_tooltip(tooltip.clone());
                 *previous = tooltip;
@@ -58,7 +75,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
     changed
 }
 
-const ICON: &[u8] = include_bytes!("../quietcoil.svg");
+const ICON: &[u8] = include_bytes!("../assets/periphon.svg");
 
 // Rune registers a StatusNotifierItem even if no panel currently consumes it.
 // Keep a windowless app only while the desktop actually offers a tray.
@@ -94,10 +111,10 @@ fn already_running() -> bool {
 
 fn register<S: 'static>(app: &App<S>) -> Result<Tray, String> {
     let (width, height, rgba) = rune::image::svg_rgba(ICON, 64).map_err(|e| e.to_string())?;
-    let spec = TraySpec::new(APP_ID, "Quietcoil", TrayIcon::rgba(width, height, rgba))
-        .tooltip("Quietcoil · Bose QuietComfort Ultra")
+    let spec = TraySpec::new(APP_ID, "Periphon", TrayIcon::rgba(width, height, rgba))
+        .tooltip("Periphon · Finding devices…")
         .menu(vec![
-            TrayItem::action("show", "Show Quietcoil"),
+            TrayItem::action("show", "Show Periphon"),
             TrayItem::Separator,
             TrayItem::action("quit", "Quit"),
         ]);
@@ -146,7 +163,7 @@ pub fn run<S: 'static>(spec: AppSpec<S>) {
             TRAY.with_borrow_mut(|slot| *slot = None);
         }
         Err(err) => {
-            eprintln!("Quietcoil: unable to register the system tray icon: {err}");
+            eprintln!("Periphon: unable to register the system tray icon: {err}");
             if !tray_only {
                 app.run();
             }

@@ -3,14 +3,14 @@
 Use one BoseSession per connected headset on a single worker thread. snapshot()
 returns hardware values; set_control() takes an id and a JSON boolean or integer.
 Both methods have bounded socket waits. close() releases the control channel.
-Protocol references and model coverage are in bose-sources.md.
+Protocol references and model coverage are in docs/bose-protocol.md.
 """
 
 import re
 import select
 import socket
 import time
-import bose_modes
+from . import modes as profile_modes
 
 
 PRODUCT = (0, 3)
@@ -156,7 +156,7 @@ def settings(raw, modes):
         choice("mode", "Listening", "Listening mode", mode[0], modes)
 
     audio = raw.get(AUDIO, b"")
-    if bose_modes.sound_valid(audio):
+    if profile_modes.sound_valid(audio):
         choice("spatial", "Listening", "Immersive audio", audio[2], SPATIAL)
         add("noise_control", "Listening", "Noise control", "toggle", bool(audio[4]))
         if audio[4] and not audio[1] and not audio[3]:
@@ -294,7 +294,7 @@ class BoseSession:
         found = {}
         self.aware_auto = None
         for index, raw in self.reports.items():
-            name = bose_modes.name_of(raw)
+            name = profile_modes.name_of(raw)
             if index < 4:
                 found[index] = name or PRESETS[index]
                 if index == 1 and raw[43] in (0, 1):
@@ -332,8 +332,8 @@ class BoseSession:
                 info["battery"] = battery[0]
             if self.aware_auto is not None:
                 info["active_sense"] = "On" if self.aware_auto else "Off"
-            if bose_modes.sound_valid(raw.get(AUDIO, b"")) and "profiles" not in self.declined:
-                editor = bose_modes.editor(self.reports)
+            if profile_modes.sound_valid(raw.get(AUDIO, b"")) and "profiles" not in self.declined:
+                editor = profile_modes.editor(self.reports)
                 if editor and (editor["free_slots"] or editor["profiles"]):
                     info["mode_editor"] = editor
             listing = raw.get(SOURCE_LIST)
@@ -397,9 +397,9 @@ class BoseSession:
         sound = self.channel.exchange(AUDIO)
         # Read the slot flags immediately before allocation or replacement.
         self._modes(force=True)
-        payload = bose_modes.save_payload(key, value, self.reports, sound)
+        payload = profile_modes.save_payload(key, value, self.reports, sound)
         slot = payload[0]
-        if not bose_modes.saved_matches(self.reports[slot], payload):
+        if not profile_modes.saved_matches(self.reports[slot], payload):
             try:
                 for addr, reply, data in self.channel.frames(MODE_DETAIL, SETGET, payload):
                     if addr == MODE_DETAIL and reply == STATUS and data[:1] == payload[:1]:
@@ -409,7 +409,7 @@ class BoseSession:
                     self.declined.add("profiles")
                 raise
         self._modes(force=True)
-        if not bose_modes.saved_matches(self.reports.get(slot), payload):
+        if not profile_modes.saved_matches(self.reports.get(slot), payload):
             raise OSError("The headphones did not confirm the saved mode.")
         result = self.snapshot()
         if not result["ready"]:
