@@ -1,0 +1,28 @@
+[package]
+name = "quietcoil"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "dbe04be337a7072e7ed16dee5e01a266c13c2b87" }
+
+[profile.dev]
+debug = 0
+strip = "symbols"
+
+[profile.release]
+opt-level = "s"
+strip = "symbols"

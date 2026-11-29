@@ -1,0 +1,11 @@
+/target/
+/quietcoil
+/headset
+/work/
+/dist/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+/real-device.json
+/*-tree.json

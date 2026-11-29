@@ -1,0 +1,104 @@
+#!/usr/bin/python3
+"""Install Quietcoil into the current user's applications menu."""
+import argparse
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+SOURCE = Path(__file__).resolve().parent
+DESKTOP_ID = "io.github.headset.Control.desktop"
+BUNDLE = ("quietcoil", "quietcoil.svg", "workers/host.py", "workers/bose.py", "workers/bose_modes.py",
+          "workers/bose-sources.md", "THIRD-PARTY.txt")
+
+
+def xdg_home(variable, default):
+    configured = os.environ.get(variable)
+    if configured and Path(configured).is_absolute():
+        return Path(configured)
+    return Path.home() / default
+
+
+def desktop_entry(binary, *, start_in_tray=False):
+    # Desktop entries apply string escaping before Exec argument quoting.
+    name = str(binary.parent)
+    if any(ch in name for ch in "\n\r\t"):
+        raise ValueError("Choose an XDG data path without line breaks or tabs.")
+    escaped = "".join("\\" + ch if ch in '\\"$`' else ch for ch in name)
+    escaped = escaped.replace("\\", "\\\\").replace("%", "%%")
+    icon = str(binary.with_name("quietcoil.svg")).replace("\\", "\\\\")
+    argument = " --tray" if start_in_tray else ""
+    return (f'[Desktop Entry]\nType=Application\nName=Quietcoil\n'
+            f'Comment=Control your Bose QuietComfort Ultra Headphones\n'
+            f'Exec=/usr/bin/env -C "{escaped}" ./quietcoil{argument}\nIcon={icon}\nTerminal=false\n'
+            f'Categories=AudioVideo;Audio;\n')
+
+
+def write_entry(directory, content):
+    directory.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=directory) as tmp:
+        entry = Path(tmp) / DESKTOP_ID
+        entry.write_text(content, encoding="utf-8")
+        entry.chmod(0o644)
+        entry.replace(directory / DESKTOP_ID)
+
+
+def install(autostart=False):
+    data = xdg_home("XDG_DATA_HOME", ".local/share")
+    root = data / "rune-headset"
+    current = root / "current"
+    desktop = desktop_entry(current / "quietcoil")
+    target = Path(os.environ.get("CARGO_TARGET_DIR") or SOURCE / "target")
+    executable = target / "release" / "quietcoil"
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise OSError("Build Quietcoil first with cargo build --release --locked.")
+
+    versions = root / "versions"
+    apps = data / "applications"
+    versions.mkdir(parents=True, exist_ok=True)
+    with (root / ".install.lock").open("a") as lock, TemporaryDirectory(dir=root) as tmp:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        staging = Path(tmp) / "bundle"
+        (staging / "workers").mkdir(parents=True)
+        digest = hashlib.sha256()
+        for relative in BUNDLE:
+            dest = staging / relative
+            shutil.copyfile(executable if relative == "quietcoil" else SOURCE / relative, dest)
+            dest.chmod(0o755 if relative == "quietcoil" else 0o644)
+            with dest.open("rb") as stream:
+                digest.update(relative.encode() + b"\0")
+                digest.update(hashlib.file_digest(stream, "sha256").digest())
+        # Previously installed login entries still point to these names.
+        (staging / "headset").symlink_to("quietcoil")
+        (staging / "headset.svg").symlink_to("quietcoil.svg")
+        version = versions / digest.hexdigest()[:24]
+        if not version.exists():
+            staging.rename(version)
+        # Already-running windows keep their executable and worker from the same build.
+        link = Path(tmp) / "current"
+        link.symlink_to(version.relative_to(root))
+        link.replace(current)
+        write_entry(apps, desktop)
+        print("Installed Quietcoil in the applications menu.", flush=True)
+        config = xdg_home("XDG_CONFIG_HOME", ".config")
+        if autostart:
+            write_entry(config / "autostart", desktop_entry(current / "quietcoil", start_in_tray=True))
+            print("Enabled Quietcoil tray startup at login.", flush=True)
+        if (config / "systemd/user/rune-headset-reconnect.service").is_file():
+            subprocess.run([sys.executable, "-B", str(current / "workers/host.py"),
+                            "--refresh-service"], check=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--autostart", action="store_true",
+                        help="start Quietcoil in the system tray at graphical login")
+    args = parser.parse_args()
+    try:
+        install(autostart=args.autostart)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"Quietcoil installer: {exc}")
