@@ -49,7 +49,7 @@ fn installed() -> Vec<Entry> {
     entries.sort_by_key(|e| e.label.to_lowercase());
     entries
 }
-fn action(label: &str, f: impl Fn(&mut Launcher) + 'static) -> El {
+fn button(label: &str) -> El {
     row()
         .role("button")
         .label(label)
@@ -65,7 +65,9 @@ fn action(label: &str, f: impl Fn(&mut Launcher) + 'static) -> El {
                 .color(color("#F1E9F7"))
                 .font(TextStyle::new(13., 550.)),
         )
-        .on_press(f)
+}
+fn action(label: &str, f: impl Fn(&mut Launcher) + 'static) -> El {
+    button(label).on_press(f)
 }
 fn profile(s: &mut Launcher, id: Option<String>) {
     s.entries = s.profiles.entries(id.as_deref()).to_vec();
@@ -73,6 +75,7 @@ fn profile(s: &mut Launcher, id: Option<String>) {
     s.slot = None;
     s.choose_profile = false;
     s.shortcut_form = false;
+    s.recording = None;
     s.message.clear();
     s.search = Default::default();
 }
@@ -100,6 +103,7 @@ fn assign(s: &mut Launcher, entry: Entry) {
 fn edit_slot(s: &mut Launcher, i: usize) {
     s.slot = Some(i);
     s.shortcut_form = false;
+    s.recording = None;
     s.search = Default::default();
     s.caption = Default::default();
     s.chord = Default::default();
@@ -109,7 +113,7 @@ fn edit_slot(s: &mut Launcher, i: usize) {
     }) = s.entries.get(i)
     {
         s.caption = rune::TextEdit::new(label);
-        s.chord = rune::TextEdit::new(chord);
+        s.chord = chord.clone();
     }
 }
 fn field(
@@ -198,14 +202,9 @@ pub(super) fn view(s: &Launcher) -> El {
                 "Label, e.g. Find",
                 |s| &mut s.caption,
             ))
-            .child(field(
-                &s.chord,
-                "shortcut-chord",
-                "Shortcut, e.g. Ctrl+F",
-                |s| &mut s.chord,
-            ))
+            .child(super::recorder::view(s))
             .child(action("Save shortcut", |s| {
-                let chord = s.chord.text.trim().to_owned();
+                let chord = s.chord.clone();
                 if let Err(e) = super::shortcut::keys(&chord) {
                     s.message = e.to_string();
                     return;
@@ -235,10 +234,12 @@ pub(super) fn view(s: &Launcher) -> El {
             }
         } else {
             items = items
-                .child(action("Keyboard shortcut…", |s| {
-                    s.shortcut_form = true;
-                    s.message.clear()
-                }))
+                .child(
+                    button("Keyboard shortcut…").on_press_tx(|s: &mut Launcher, tx| {
+                        s.shortcut_form = true;
+                        super::recorder::arm(s, tx);
+                    }),
+                )
                 .child(action("Capture a region", |s| {
                     assign(s, Entry::screenshot())
                 }));

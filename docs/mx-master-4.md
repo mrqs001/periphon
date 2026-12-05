@@ -18,7 +18,7 @@ Logitech documents the sensor, wheels, buttons and connectivity in its [specific
 
 Open **Configure Actions Ring** in the mouse controls or click the center of the ring. Choose **Profile** to edit the default ring or a particular application. An app starts with the default actions. Its first edit saves a separate ring. **Use default for this app** removes the override.
 
-Select an existing action or **+ Add action**. Choose an application, **Capture a region**, or **Keyboard shortcut**. For a shortcut, enter a label and a chord such as `Ctrl+F` or `Ctrl+Shift+T`. The shortcut can include Ctrl, Shift, Alt or Super and one letter, digit, punctuation mark, function key or navigation key.
+Select an existing action or **+ Add action**. Choose an application, **Capture a region**, or **Keyboard shortcut**. For a shortcut, press the combination you want, such as **Ctrl+Shift+T**, then choose **Save shortcut**. You can give it a label, record it again, or press **Esc** while recording to keep the previous combination. The shortcut can include Ctrl, Shift, Alt or Super and one letter, digit, punctuation mark, function key or navigation key.
 
 On KDE Plasma, opening the ring captures the foreground window’s identity. Periphon selects the matching ring and checks that the same window has focus before sending a shortcut. On first use, the desktop asks for keyboard access for the current session. Other desktops can use the default ring for application launches and region captures.
 

@@ -3,6 +3,7 @@ mod config;
 mod dispatch;
 mod editor;
 mod focus;
+mod recorder;
 mod shortcut;
 mod view;
 use config::{Action, Entry, Profiles, load};
@@ -24,7 +25,8 @@ struct Launcher {
     target: Option<focus::Window>,
     choose_profile: bool,
     shortcut_form: bool,
-    chord: rune::TextEdit,
+    chord: String,
+    recording: Option<rune::Mods>,
     caption: rune::TextEdit,
     anchor: Option<(f32, f32)>,
     hovered: Option<usize>,
@@ -58,6 +60,7 @@ fn refresh(s: &mut Launcher, target: Option<focus::Window>) {
     s.target = target;
     s.choose_profile = false;
     s.shortcut_form = false;
+    s.recording = None;
     match load() {
         Ok(profiles) => {
             s.profile = s
@@ -79,6 +82,7 @@ pub fn standalone() {
         min_size: Some((320., 320.)),
         ..rune::AppSpec::new("Periphon Actions Ring", (320., 320.), initial, view)
     })
+    .modifier_keys()
     .window_options(rune::WindowOptions {
         borderless: true,
         transparent: true,
@@ -213,6 +217,7 @@ pub fn register(app: &mut App<crate::state::State>) {
         display: DisplayTarget::UnderPointer,
         ..Default::default()
     })
+    .modifier_keys()
     .release_gpu_when_hidden()
     .on_availability(|_, v, _| {
         if v == rune::Availability::Unavailable {
@@ -220,7 +225,7 @@ pub fn register(app: &mut App<crate::state::State>) {
         }
     })
     .on_key(|s, e, tx| {
-        if e.key == rune::Key::Escape {
+        if e.key == rune::Key::Escape && s.recording.is_none() {
             dismiss(s, tx);
             true
         } else {
