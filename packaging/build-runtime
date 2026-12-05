@@ -1,39 +1,31 @@
-#!/usr/bin/python3
-"""Freeze Periphon's Python interpreter, HID++ driver, GI bindings and audio client."""
-import argparse
-import importlib.util
-from pathlib import Path
-from importlib.metadata import distribution
-import subprocess
-import sys
-import venv
-
-root = Path(__file__).resolve().parents[1]
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("output", type=Path)
-args = parser.parse_args()
-output = args.output.resolve()
-build = output.parent / "freeze-build"
-environment = build / "venv"
-venv.EnvBuilder(with_pip=True, clear=True).create(environment)
-python = environment / "bin/python"
-site = Path(subprocess.check_output([python, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], text=True).strip())
-# Only these native extensions come from the builder's system Python.
-for name in ("gi", "cairo", "dbus", "_dbus_bindings", "_dbus_glib_bindings", "evdev"):
-    spec = importlib.util.find_spec(name)
-    if not spec or not spec.origin:
-        sys.exit(f"Missing build dependency for system Python: {name}")
-    path = Path(spec.origin)
-    path = path.parent if spec.submodule_search_locations else path
-    (site / path.name).symlink_to(path)
-# Distribution packages may omit RECORD, so read their metadata directly.
-for name in ("PyGObject", "pycairo", "dbus-python", "evdev"):
-    owner = distribution(name)
-    dest = site / f"{name.replace('-', '_')}-{owner.version}.dist-info"
-    dest.mkdir()
-    (dest / "METADATA").write_text(owner.read_text("METADATA") or owner.read_text("PKG-INFO"))
-subprocess.run([python, "-m", "pip", "install", "-r", root / "packaging/requirements.txt"], check=True)
-subprocess.run([python, "-m", "pip", "install", "--no-deps", "--require-hashes", "-r",
-                root / "packaging/driver.txt"], check=True)
-subprocess.run([python, "-m", "PyInstaller", "--noconfirm", "--clean", "--workpath", build / "analysis",
-                "--distpath", output, root / "packaging/worker.spec"], check=True)
+#!/usr/bin/env bash
+# Collect the native clients used to talk to the user's desktop services.
+set -euo pipefail
+out=$1/runtime/_internal
+mkdir -p "$out/bin" "$out/licenses"
+list_owners() {
+    if command -v pacman >/dev/null; then pacman -Qoq -- "$@" >> "$out/licenses/owners.tmp"; fi
+}
+copy_elf() {
+    local src=$1 dest=$2 soname path
+    local -a originals=("$src")
+    install -m755 "$src" "$dest"
+    while read -r soname path; do
+        case "$soname" in /*|ld-linux*|libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*) continue ;; esac
+        [[ -f "$path" ]] || { echo "Missing library $soname for $src" >&2; exit 1; }
+        cp -L "$path" "$out/$soname"
+        originals+=("$(realpath "$path")")
+    done < <(LC_ALL=C ldd "$src" | awk '$2=="=>" {print $1, $3}')
+    list_owners "${originals[@]}"
+}
+for name in pactl busctl systemctl pw-dump pw-cli gio; do
+    copy_elf "$(command -v "$name")" "$out/bin/$name"
+done
+if command -v pacman >/dev/null; then
+    mapfile -t owners < <(sort -u "$out/licenses/owners.tmp")
+    pacman -Q "${owners[@]}" > "$out/licenses/packages.txt"
+    rm -f "$out/licenses/owners.tmp"
+    for pkg in "${owners[@]}"; do
+        if [[ -d /usr/share/licenses/$pkg ]]; then cp -RL /usr/share/licenses/"$pkg" "$out/licenses/"; fi
+    done
+fi

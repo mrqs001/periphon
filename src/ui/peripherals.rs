@@ -28,6 +28,25 @@ pub(super) fn controls(s: &State, p: &Peripheral) -> El {
             "This device has not reported any adjustable settings.",
         ));
     }
+    if p.info.get("Actions Ring").is_some() {
+        let origin = p.id.clone();
+        pane = pane.child(super::widgets::interactive(
+            row()
+                .key("open-actions-ring")
+                .role("button")
+                .label("Open Actions Ring")
+                .h(38.)
+                .center_y()
+                .child(super::theme::label(
+                    "Open Actions Ring",
+                    14.,
+                    600.,
+                    super::theme::ACCENT,
+                )),
+            true,
+            move |_| crate::ring::open(Some(origin.clone()), false),
+        ));
+    }
     let target = DeviceId::Peripheral(p.id.clone());
     let mut seen = Vec::new();
     for ctl in &p.controls {

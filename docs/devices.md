@@ -1,46 +1,30 @@
 # Add a device
 
-A provider discovers physical devices, reports their controls and confirms edits against the hardware. The Rune device picker and settings view consume those reports. Register the provider with a normal Python import. The bundle builder follows those imports and packages the registered models.
+Start in `src/devices/`. The build discovers each folder containing `model.rs` or `provider.rs`. Folder names use lowercase Rust identifiers. Adding a normal device needs no edit to a central list, the IPC worker or the Rune UI.
 
-## Another Logitech model
+## Another HID++ model
 
-1. Add a module next to [mx_keys.py](../backend/periphon_backend/providers/logitech/models/mx_keys.py). Give it a case-folded `NAME_PREFIX`, a `KIND` such as `"keyboard"`, and a `controls(device, templates)` generator.
-2. Use [read_setting](../backend/periphon_backend/providers/logitech/controls.py) to read a named Solaar setting. Yield the descriptor and its writer only when the device returns a usable value. For firmware-specific commands, see the [MX Master 3S button mapping](../backend/periphon_backend/providers/logitech/models/mx_master_3s.py).
-3. Add the module to [MODELS](../backend/periphon_backend/providers/logitech/models/__init__.py). Keep a more specific name prefix ahead of an overlapping family prefix.
-4. Add synthetic cases for missing features and model-specific behavior to [the Logitech tests](../tests/backend/test_logitech.py). Note which firmware and transports you checked in your pull request.
+Use the MX Master 3S folder as a small example. Name the model exactly as the HID++ device-name feature reports it. Select a kind and a reader and writer. Reuse shared mouse or keyboard controls only for features the target actually advertises. Keep model-specific features and their tests beside the model descriptor. [MX Master 3S](../src/devices/mx_master_3s/model.rs) · [MX Master 4 model](../src/devices/mx_master_4/model.rs)
 
-The shared Logitech code opens HID++ devices on Bluetooth and receivers, resolves their identity across transports, validates writes and reopens the device for readback.
+## A new protocol
 
-## A new provider
+Add `src/devices/<family>/provider.rs` and export `pub fn create() -> Box<dyn Provider>`. Implement these two methods.
 
-Create a package under `backend/periphon_backend/providers/`. Implement the [DeviceProvider contract](../backend/periphon_backend/core/provider.py) and register its factory under a unique prefix in [PROVIDERS](../backend/periphon_backend/providers/__init__.py). Load optional hardware libraries inside the factory or provider so each integration can start independently.
-
-| Method | Responsibility |
+| Method | Contract |
 | --- | --- |
-| `discover()` | Return a list of descriptors. Give each physical device a stable local ID across polls and transports. Return an empty list when nothing is present. |
-| `set_control(local_id, key, value)` | Resolve the selected device, validate the requested value against its current capabilities, write it and return a freshly read descriptor. Raise an error when the device goes offline or rejects a change. |
-| `close()` | Release open transports and other resources. |
+| `discover(listen)` | Return connected devices. Each has a stable local ID, name, kind and controls. Reading with `listen == false` must leave the hardware unchanged. A live provider may subscribe to device events. |
+| `set(local_id, key, value)` | Recheck the device identity, validate against its current capabilities, write the setting and read it back. Return an error if confirmation fails. |
 
-For example, a synthetic device reporting one stepped setting could return this descriptor from `discover()`.
+Periphon assigns each provider its own polling thread and namespaces its IDs. Receiver slots and transient OS node numbers can change. Prefer an identity reported by the hardware. A provider owns its listeners and releases any temporary device settings when it stops. [Provider contract](../src/devices/mod.rs) · [Logitech provider](../src/devices/logitech/provider.rs)
+
+The shared UI renders toggle, choice and stepped range controls. For example, a device can report this control on a fresh read.
 
 ```json
-{
-  "id": "example-mouse",
-  "name": "Example Mouse",
-  "kind": "mouse",
-  "connected": true,
-  "battery": null,
-  "transport": "Bluetooth",
-  "controls": [
-    {"id": "dpi", "label": "Pointer sensitivity", "group": "Pointer",
-     "type": "range", "value": 1200, "min": 200, "max": 8000, "step": 50, "unit": "DPI"}
-  ],
-  "info": {}
-}
+{"id":"brightness","group":"Lighting","label":"Brightness","type":"range","value":40,"min":0,"max":100,"step":5,"unit":"%"}
 ```
 
-Use `toggle` with a Boolean or `choice` with a list of `{"label": "...", "value": ...}` options for other controls. Omit capabilities the hardware cannot read. Report an unknown battery as `null` and clear writable controls when the device is offline. Use opaque IDs and keep addresses and serial numbers out of display fields.
+The Bose headset has a dedicated BMAP driver and a custom listening-mode editor. New device families can use the general provider interface. A new kind of interaction, such as a custom mode editor, may also need a UI component. [Bose driver](../src/devices/bose_qc_ultra_2/) · [Shared control renderer](../src/ui/widgets.rs)
 
-A provider that can read only part of its inventory may set an optional `discovery_warning` string and still return reachable devices. Clear it on the next complete scan.
+## Validate
 
-The registry prefixes local IDs, checks descriptors, rejects values outside the reported capabilities before dispatch, and verifies that a write returns the requested value for the same connected device. Its constructor accepts a factory mapping for tests. Exercise discovery, disconnects, rejected writes and readback using simulated hardware. The separate [Bose integration](../backend/periphon_backend/providers/bose/) also handles unsolicited Bluetooth protocol events and the dedicated listening-mode editor.
+Run `cargo test --locked`. With hardware connected, `periphon-worker --inspect-peripherals` reads a snapshot without taking over buttons. For a setting write, capture the original value first, test a reversible change through the app and confirm the restored value. Redact network addresses, unit IDs and personal device names from published logs.

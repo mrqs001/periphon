@@ -83,6 +83,14 @@ pub(super) fn view(s: &State) -> El {
         };
         pane = pane.child(note(message));
     }
+    if !s.headset.connected && s.headset.reconnect_paused && s.headset.paired {
+        pane = pane.child(super::widgets::button(
+            "resume-headphones",
+            "Reconnect headphones",
+            s.pending.is_none(),
+            crate::protocol::Action::Connect,
+        ));
+    }
     if let Some(error) = &s.peripheral_error {
         pane = pane.child(note(error));
     }

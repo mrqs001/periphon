@@ -1,10 +1,38 @@
-#!/bin/sh
-set -eu
-base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-if [ -x "$base/runtime/periphon-worker" ]; then
-    exec "$base/runtime/periphon-worker" --install "$@"
-fi
-worker="$base/dist/periphon-linux-$(uname -m)/runtime/periphon-worker"
-if [ -x "$worker" ]; then exec "$worker" --install "$@"; fi
-echo "Build a release bundle with ./packaging/build first." >&2
-exit 1
+#!/usr/bin/env bash
+set -euo pipefail
+base=$(cd -- "$(dirname -- "$0")" && pwd)
+if [[ ! -x "$base/runtime/periphon-worker" ]]; then base="$base/dist/periphon-linux-$(uname -m)"; fi
+[[ -x "$base/runtime/periphon-worker" ]] || { echo "Build a bundle with ./packaging/build first." >&2; exit 1; }
+case "${1:-}" in ""|--autostart) ;; *) echo "Usage: ./install [--autostart]" >&2; exit 2 ;; esac
+data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+config=${XDG_CONFIG_HOME:-"$HOME/.config"}
+root="$data/rune-headset"
+[[ "$root" = /* && "$config" = /* && "$root" != *[$'\r\n\t']* ]] || { echo "Use an absolute XDG directory without control characters." >&2; exit 1; }
+mkdir -p "$root/versions" "$data/applications"
+exec 9>"$root/.install.lock"
+flock 9
+tmp=$(mktemp -d "$root/.install.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bundle"
+cp -a "$base"/{periphon,runtime,assets,LICENSE,THIRD-PARTY.txt,42-periphon.rules} "$tmp/bundle/"
+digest=$(cd "$tmp/bundle" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-24)
+for alias in headset quietcoil; do ln -s periphon "$tmp/bundle/$alias"; ln -s assets/periphon.svg "$tmp/bundle/$alias.svg"; done
+ln -s assets/periphon.svg "$tmp/bundle/periphon.svg"
+if [[ ! -d "$root/versions/$digest" ]]; then mv "$tmp/bundle" "$root/versions/$digest"; fi
+ln -s "versions/$digest" "$tmp/current"
+mv -Tf "$tmp/current" "$root/current"
+# The desktop entry string escape pass precedes Exec's argument quoting.
+exec_path=$(printf '%s' "$root/current" | sed -e 's/[\\"$`]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g')
+icon_path=$(printf '%s' "$root/current/assets/periphon.svg" | sed 's/\\/\\\\/g')
+entry() {
+    local dir=$1 extra=$2 out
+    mkdir -p "$dir"
+    out=$(mktemp "$dir/.periphon.XXXXXX")
+    printf '[Desktop Entry]\nType=Application\nName=Periphon\nComment=Manage connected peripherals\nExec=/usr/bin/env -C "%s" ./periphon%s\nIcon=%s\nTerminal=false\nCategories=Settings;HardwareSettings;\nKeywords=Bluetooth;Logitech;Bolt;Bose;mouse;keyboard;headphones;\n' "$exec_path" "$extra" "$icon_path" > "$out"
+    chmod 644 "$out"
+    mv -f "$out" "$dir/io.github.headset.Control.desktop"
+}
+entry "$data/applications" ""
+if [[ "${1:-}" == --autostart ]]; then entry "$config/autostart" " --tray"; fi
+if [[ -f "$config/systemd/user/rune-headset-reconnect.service" ]]; then "$root/current/runtime/periphon-worker" --refresh-service; fi
+echo 'Installed Periphon.'

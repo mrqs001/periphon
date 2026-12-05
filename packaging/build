@@ -1,13 +1,24 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 cd "$(dirname "$0")/.."
 target=${CARGO_TARGET_DIR:-target}
-bundle="dist/periphon-linux-$(uname -m)"
+dist=dist
+name=periphon-linux-$(uname -m)
+mkdir -p "$dist"
+stage=$(mktemp -d "$dist/.build.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+bundle="$stage/$name"
+# Keep checkout paths and local account names out of panic locations in releases.
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src/periphon"
 cargo build --release --locked
-mkdir -p "$bundle/assets"
+mkdir -p "$bundle/assets" "$bundle/runtime"
 ./packaging/build-runtime "$bundle"
-install -m755 "$target/release/periphon" "$bundle/periphon"
+install -m755 "$target/release/periphon" "$bundle/"
+install -m755 "$target/release/periphon-worker" "$bundle/runtime/"
 install -m755 install "$bundle/install"
 install -m644 assets/periphon.svg "$bundle/assets/"
 install -m644 LICENSE THIRD-PARTY.txt packaging/42-periphon.rules "$bundle/"
-tar --owner=0 --group=0 --numeric-owner -C dist -czf "$bundle.tar.gz" "$(basename "$bundle")"
+tar --owner=0 --group=0 --numeric-owner -C "$stage" -czf "$stage/$name.tar.gz" "$name"
+mv -f "$stage/$name.tar.gz" "$dist/"
+if [[ -d "$dist/$name" ]]; then mv "$dist/$name" "$stage/previous"; fi
+mv "$bundle" "$dist/"

@@ -168,6 +168,42 @@ pub(super) fn listen(s: &State) -> El {
             .unwrap_or("Headphone audio output is unavailable.");
         audio = audio.child(note(msg));
     }
+    if let Some(addr) = d
+        .address
+        .as_ref()
+        .filter(|_| d.connected && d.audio.available)
+    {
+        audio = audio.child(row().child(button(
+            "scan-playback",
+            "Check quiet playback",
+            s.pending.is_none(),
+            Action::ScanPlayback(addr.clone()),
+        )));
+        if let Some(streams) = &s.playback {
+            if streams.is_empty() {
+                audio = audio.child(note("No reduced stream gain found on this output."));
+            }
+            for stream in streams {
+                if let (Some(serial), Some(name), Some(gain)) = (
+                    stream["serial"].as_u64(),
+                    stream["name"].as_str(),
+                    stream["gain"].as_f64(),
+                ) {
+                    audio = audio
+                        .child(note(format!(
+                            "{name} · stream gain {:.2}%. Repair limits headphone volume to 20%.",
+                            gain * 100.0
+                        )))
+                        .child(row().child(button(
+                            &format!("repair-{serial}"),
+                            &format!("Repair {name}"),
+                            s.pending.is_none(),
+                            Action::RepairPlayback(addr.clone(), serial),
+                        )));
+                }
+            }
+        }
+    }
     page.child(audio)
 }
 

@@ -62,6 +62,10 @@ pub(crate) struct State {
     pub(crate) expanded: Option<String>,
     pub(crate) draft_name: rune::TextEdit,
     pub(crate) slider: Option<(String, i32)>,
+    pub(crate) panel_focused: bool,
+    pub(crate) popup_anchor: Option<(f32, f32)>,
+    pub(crate) forward: Option<Box<dyn Fn(Action)>>,
+    pub(crate) playback: Option<Vec<Value>>,
     bridge: Option<Bridge>,
     wake: Option<Waker>,
     pub(crate) pending: Option<u64>,
@@ -72,10 +76,7 @@ pub(crate) struct State {
 
 impl State {
     pub(crate) fn knows_headset(&self) -> bool {
-        self.headset.available
-            || self.headset.connected
-            || self.headset.paired
-            || self.headset.address.is_some()
+        self.headset.connected
     }
 
     pub(crate) fn active(&self) -> Option<DeviceRef<'_>> {
@@ -83,7 +84,9 @@ impl State {
             match selected {
                 DeviceId::Bose if self.knows_headset() => return Some(DeviceRef::Bose),
                 DeviceId::Peripheral(id) => {
-                    if let Some(device) = self.peripherals.iter().find(|d| d.id == *id) {
+                    if let Some(device) =
+                        self.peripherals.iter().find(|d| d.connected && d.id == *id)
+                    {
                         return Some(DeviceRef::Peripheral(device));
                     }
                 }
@@ -96,10 +99,7 @@ impl State {
         if let Some(device) = self.peripherals.iter().find(|d| d.connected) {
             return Some(DeviceRef::Peripheral(device));
         }
-        if self.knows_headset() {
-            return Some(DeviceRef::Bose);
-        }
-        self.peripherals.first().map(DeviceRef::Peripheral)
+        None
     }
 
     pub(crate) fn select(&mut self, id: DeviceId) {
@@ -123,8 +123,18 @@ impl State {
         }
     }
 
+    pub(crate) fn hover_feedback(&mut self, device: String) {
+        if let Some(bridge) = &mut self.bridge {
+            let _ = bridge.send(Action::RingHover(device), 0);
+        }
+    }
     pub(crate) fn act(&mut self, action: Action) {
         if self.pending.is_some() || self.preview {
+            return;
+        }
+        if let Some(send) = &self.forward {
+            self.pending = Some(0);
+            send(action);
             return;
         }
         let Some(bridge) = &mut self.bridge else {
@@ -148,6 +158,7 @@ impl State {
         self.bridge.take();
         self.headset = BoseSnapshot::default();
         self.peripherals.clear();
+        self.playback = None;
         self.peripherals_loaded = false;
         self.peripheral_error = None;
         self.headset_loaded = false;
@@ -171,7 +182,11 @@ pub(crate) fn setup(s: &mut State, wake: Waker) {
         {
             Ok(snapshot) => {
                 s.headset = snapshot.headset;
-                s.peripherals = snapshot.peripherals;
+                s.peripherals = snapshot
+                    .peripherals
+                    .into_iter()
+                    .filter(|d| d.connected)
+                    .collect();
                 s.selected = snapshot.selected_peripheral.map(DeviceId::Peripheral);
                 s.peripherals_loaded = true;
                 s.headset_loaded = true;
@@ -204,17 +219,25 @@ pub(crate) fn poll(s: &mut State, _: f64, _: &mut Tx) -> bool {
 }
 
 impl State {
-    fn apply(&mut self, message: Message) -> bool {
+    pub(crate) fn apply(&mut self, message: Message) -> bool {
         match message {
             Message::Observation(Observation::Headset { state }) => {
                 if !state.connected && matches!(self.active(), Some(DeviceRef::Bose)) {
                     self.slider = None;
                     self.expanded = None;
                 }
+                if !state.connected || self.headset.address != state.address {
+                    self.playback = None;
+                    if self.selected == Some(DeviceId::Bose) {
+                        self.selected = None;
+                        self.page = Page::Listen;
+                    }
+                }
                 self.headset = *state;
                 self.headset_loaded = true;
             }
-            Message::Observation(Observation::Devices { devices, error }) => {
+            Message::Observation(Observation::Devices { mut devices, error }) => {
+                devices.retain(|d| d.connected);
                 if let Some(DeviceId::Peripheral(id)) = &self.selected
                     && !devices.iter().any(|d| d.id == *id)
                 {
@@ -225,6 +248,18 @@ impl State {
                 self.peripherals = devices;
                 self.peripheral_error = error;
                 self.peripherals_loaded = true;
+            }
+            Message::Observation(Observation::Playback { address, streams }) => {
+                if self.headset.address.as_deref() == Some(&address) && self.headset.connected {
+                    self.playback = Some(streams);
+                }
+            }
+            Message::Observation(Observation::ActionsRing { device, pressed }) => {
+                if pressed {
+                    crate::ring::open(Some(device), true)
+                } else {
+                    crate::ring::release(&device)
+                }
             }
             Message::Reply { id, ok, error } if Some(id) == self.pending => {
                 self.pending = None;
@@ -255,9 +290,7 @@ mod tests {
         state.headset.connected = true;
         assert!(matches!(state.active(), Some(DeviceRef::Bose)));
         state.select(DeviceId::Peripheral("test-keyboard".into()));
-        assert!(
-            matches!(state.active(), Some(DeviceRef::Peripheral(p)) if p.id == "test-keyboard")
-        );
+        assert!(matches!(state.active(), Some(DeviceRef::Bose)));
         state.peripherals.clear();
         assert!(matches!(state.active(), Some(DeviceRef::Bose)));
     }

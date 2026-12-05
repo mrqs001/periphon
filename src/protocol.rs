@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct BoseSnapshot {
     pub name: Option<String>,
@@ -24,7 +24,7 @@ pub struct BoseSnapshot {
     pub vendor: Vendor,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Peripheral {
     pub id: String,
     pub name: String,
@@ -41,7 +41,7 @@ pub struct Peripheral {
     pub error: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Audio {
     pub available: bool,
@@ -52,7 +52,7 @@ pub struct Audio {
     pub error: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Vendor {
     pub ready: bool,
@@ -61,7 +61,7 @@ pub struct Vendor {
     pub error: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Control {
     pub id: String,
     pub label: String,
@@ -77,7 +77,7 @@ pub struct Control {
     pub unit: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Choice {
     pub label: String,
     pub value: Value,
@@ -112,6 +112,9 @@ pub enum Action {
         key: String,
         value: Value,
     },
+    RingHover(String),
+    ScanPlayback(String),
+    RepairPlayback(String, u64),
     RefreshPeripherals,
     ConnectPeripheral(String),
 }
@@ -119,11 +122,16 @@ pub enum Action {
 impl Action {
     pub(crate) fn request(&self, id: u64) -> Value {
         match self {
+            Self::RingHover(device) => json!({"action":"ringHover","device":device}),
             Self::SetPeripheral { device, key, value } => {
                 json!({"id": id, "action": "setPeripheral", "device": device, "key": key, "value": value})
             }
             Self::ConnectPeripheral(device) => {
                 json!({"id": id, "action": "connectPeripheral", "device": device})
+            }
+            Self::ScanPlayback(a) => json!({"action":"scanPlayback","address":a,"id":id}),
+            Self::RepairPlayback(a, v) => {
+                json!({"action":"repairPlayback","address":a,"value":v,"id":id})
             }
             Self::RefreshPeripherals => json!({"id": id, "action": "refreshPeripherals"}),
             Self::Refresh => json!({"id": id, "action": "refresh"}),
@@ -138,7 +146,7 @@ impl Action {
 }
 
 /// The worker sends unsolicited observations and numbered replies on the same stream.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(untagged)]
 pub enum Message {
     Observation(Observation),
@@ -149,7 +157,7 @@ pub enum Message {
     },
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(tag = "event")]
 pub enum Observation {
     #[serde(rename = "state")]
@@ -159,6 +167,13 @@ pub enum Observation {
         devices: Vec<Peripheral>,
         error: Option<String>,
     },
+    #[serde(rename = "playback")]
+    Playback {
+        address: String,
+        streams: Vec<Value>,
+    },
+    #[serde(rename = "actionsRing")]
+    ActionsRing { device: String, pressed: bool },
     #[serde(other)]
     Unknown,
 }

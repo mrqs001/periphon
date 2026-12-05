@@ -2,11 +2,7 @@
 
 Periphon is a modular peripheral manager for Linux. Switch between connected devices in one native window, adjust the settings each device reports, and check battery levels from the system tray.
 
-## How device support works
-
-A **provider** discovers devices, reads their controls and writes settings back to the hardware. It describes each control as a switch, a list of choices or a stepped range. The Rust interface, built with [Rune](https://github.com/anomalyco/rune), turns those descriptions into controls and shows the values confirmed by the device.
-
-To support another model, add it to an existing provider. For a new protocol, implement a Python provider and register it. Both paths reuse the device picker, standard controls and installer. [Guide to adding a device](docs/devices.md) · [Browse providers](backend/periphon_backend/providers/)
+Click the tray icon for a compact device panel. Connected devices appear as they wake up. Device drivers and the [Rune](https://github.com/anomalyco/rune) interface are written in Rust. Contributors can add a model or a new protocol in its own directory. [Add a device](docs/devices.md) · [Browse drivers](src/devices/)
 
 ## Supported devices
 
@@ -14,6 +10,7 @@ To support another model, add it to an existing provider. For a new protocol, im
 | --- | --- | --- |
 | Bose QuietComfort Ultra Headphones (2nd Gen) | Bluetooth | Listening modes, noise cancellation, auto-reconnect |
 | Logitech MX Master 3S | Bluetooth, Logi Bolt | Pointer sensitivity (DPI), SmartShift, scroll direction |
+| [Logitech MX Master 4](docs/mx-master-4.md) | Bluetooth, Logi Bolt | DPI, scrolling, button assignments, configurable Actions Ring and haptics |
 | Logitech MX Keys S | Logi Bolt | Function row, backlight mode, brightness and timeouts |
 
 <details>
@@ -33,7 +30,7 @@ To support another model, add it to an existing provider. For a new protocol, im
 ./install --autostart
 ```
 
-The bundle includes its Python runtime, Logitech HID++ driver and audio client. Open **Periphon** from your applications menu. Use `--autostart` to launch in the system tray at login. Bluetooth and audio use your desktop’s existing services.
+Open **Periphon** from your applications menu. The installer bundles its hardware worker and desktop clients. Bluetooth and audio use your existing Linux services.
 
 [Build a bundle from source or enable device access](docs/packaging.md)
 

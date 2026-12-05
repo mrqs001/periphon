@@ -1,8 +1,0 @@
-# Build environment only. The installed worker contains its own interpreter.
-PyInstaller==6.22.3
-pyinstaller-hooks-contrib==2026.10
-pyudev==0.24.4
-PyYAML==6.0.3
-python-xlib==0.33
-psutil==7.2.2
-typing_extensions==4.15.0

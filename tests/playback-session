@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" != --isolated ]]; then
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$tmp/runtime" "$tmp/config" "$tmp/state" "$tmp/cache"
+    chmod 700 "$tmp/runtime"
+    env -u PIPEWIRE_REMOTE -u PULSE_SERVER -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$tmp/runtime" XDG_CONFIG_HOME="$tmp/config" XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" dbus-run-session -- "$0" --isolated
+    exit
+fi
+export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+pids=()
+trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+pipewire >"$XDG_RUNTIME_DIR/pipewire.log" 2>&1 & pids+=("$!")
+for _ in {1..50}; do [[ -S "$XDG_RUNTIME_DIR/pipewire-0" ]] && break; sleep .1; done
+wireplumber >"$XDG_RUNTIME_DIR/session.log" 2>&1 & pids+=("$!")
+pipewire-pulse >"$XDG_RUNTIME_DIR/pulse.log" 2>&1 & pids+=("$!")
+for _ in {1..50}; do pactl info >/dev/null 2>&1 && break; sleep .1; done
+sink=bluez_output.00_00_00_00_00_01.1
+pactl load-module module-null-sink "sink_name=$sink" > /dev/null
+pacat --playback --client-name="Periphon test" --device="$sink" /dev/zero & pids+=("$!")
+for _ in {1..50}; do
+    if pw-dump | jq -e 'any(.[]; .type=="PipeWire:Interface:Link" and .info.state=="active")' >/dev/null; then break; fi
+    sleep .1
+done
+PERIPHON_TEST_AUDIO=private cargo test --release --locked --test playback_session -- --ignored

@@ -227,6 +227,7 @@ syn 3.0.10 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn
 synstructure 0.14.0 | MIT | https://github.com/mystor/synstructure
 taffy 0.15.1 | MIT | https://github.com/DioxusLabs/taffy
 termcolor 1.4.1 | Unlicense OR MIT | https://github.com/BurntSushi/termcolor
+tempfile 3.27.0 | MIT OR Apache-2.0 | https://github.com/Stebalien/tempfile
 thiserror 1.0.69 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror
 thiserror 2.0.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror
 thiserror-impl 1.0.69 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror

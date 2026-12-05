@@ -1,1 +1,0 @@
-"""Periphon desktop device service."""

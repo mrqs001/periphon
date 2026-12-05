@@ -1,3 +1,6 @@
 # Grant the active desktop user HID++ access to Logi Bolt and supported Bluetooth inputs.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c548", TAG+="uaccess"
 SUBSYSTEM=="hidraw", KERNELS=="0005:046D:B034.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="0005:046D:B042.*", TAG+="uaccess"
+# BlueZ may create a Bluetooth UHID node before fetching the PnP ID.
+SUBSYSTEM=="hidraw", KERNELS=="0005:0000:0000.*", ATTRS{uevent}==e"*HID_NAME=MX Master 4\n*", TAG+="uaccess"

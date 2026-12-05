@@ -1183,15 +1183,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "periphon"
-version = "0.1.0"
-dependencies = [
- "rune",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2291,6 +2282,18 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "periphon"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "rune",
+ "serde",
+ "serde_json",
+ "signal-hook-registry",
+ "tempfile",
+]
 
 [[package]]
 name = "petgraph"

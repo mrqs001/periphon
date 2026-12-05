@@ -14,33 +14,18 @@ pub fn worker_path() -> io::Result<PathBuf> {
     if adjacent.is_file() {
         return Ok(adjacent);
     }
-    // A normal Cargo build lives in target/{debug,release}, optionally
-    // under a target triple. Derive the checkout from the running binary.
-    if let Some(profile) = exe.parent()
-        && matches!(
-            profile.file_name().and_then(|n| n.to_str()),
-            Some("debug" | "release")
-        )
-        && let Some(target) = profile
-            .ancestors()
-            .skip(1)
-            .take(2)
-            .find(|dir| dir.file_name().is_some_and(|name| name == "target"))
-        && let Some(project) = target.parent()
-    {
-        let source = project.join("backend/worker.py");
-        if project.join("Cargo.toml").is_file() && source.is_file() {
-            return Ok(source);
-        }
+    let sibling = exe.with_file_name("periphon-worker");
+    if sibling.is_file() {
+        return Ok(sibling);
     }
     Err(io::Error::new(
         io::ErrorKind::NotFound,
-        "Run the Periphon installer or keep the backend directory next to the executable.",
+        "Build both Rust binaries or install the Periphon bundle.",
     ))
 }
 
 pub struct Bridge {
-    child: Child,
+    child: Option<Child>,
     input: Option<ChildStdin>,
     pub messages: Receiver<Result<Message, String>>,
 }
@@ -77,7 +62,7 @@ impl Bridge {
             wake();
         });
         Ok(Self {
-            child,
+            child: Some(child),
             input: Some(input),
             messages,
         })
@@ -93,13 +78,12 @@ impl Bridge {
 impl Drop for Bridge {
     fn drop(&mut self) {
         self.input.take();
-        for _ in 0..15 {
-            if matches!(self.child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(25));
+        // EOF asks the worker to release the ring diversion before exiting. Keep
+        // the UI responsive while a Bluetooth read already in flight finishes.
+        if let Some(mut child) = self.child.take() {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
