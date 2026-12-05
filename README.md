@@ -10,7 +10,7 @@ Click the tray icon for a compact device panel. Connected devices appear as they
 | --- | --- | --- |
 | Bose QuietComfort Ultra Headphones (2nd Gen) | Bluetooth | Listening modes, noise cancellation, auto-reconnect |
 | Logitech MX Master 3S | Bluetooth, Logi Bolt | Pointer sensitivity (DPI), SmartShift, scroll direction |
-| [Logitech MX Master 4](docs/mx-master-4.md) | Bluetooth, Logi Bolt | DPI, scrolling, button assignments, configurable Actions Ring and haptics |
+| [Logitech MX Master 4](docs/mx-master-4.md) | Bluetooth, Logi Bolt | DPI, scrolling, button assignments, per-app Actions Ring, keyboard shortcuts and haptics |
 | Logitech MX Keys S | Logi Bolt | Function row, backlight mode, brightness and timeouts |
 
 <details>

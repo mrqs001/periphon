@@ -12,7 +12,7 @@ use rune::AppSpec;
 use state::{Page, State};
 
 fn main() {
-    if std::env::args_os().any(|a| a == "--actions-ring") {
+    if std::env::args_os().any(|a| a == "--actions-ring" || a == "--edit-actions-ring") {
         ring::standalone();
         return;
     }

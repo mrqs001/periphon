@@ -1,8 +1,11 @@
 //! A device can request this launcher without knowing about desktop applications.
 mod config;
+mod dispatch;
 mod editor;
+mod focus;
+mod shortcut;
 mod view;
-use config::{desktop_file, load};
+use config::{Action, Entry, Profiles, load};
 use view::view;
 mod glyphs;
 
@@ -10,16 +13,19 @@ use rune::{
     Align, App, Cx, DisplayTarget, El, KeyPolicy, OverlayHandle, OverlayOptions, OverlaySpec,
     ScreenEdge,
 };
-use serde::{Deserialize, Serialize};
-use std::{cell::RefCell, io, path::Path, process::Command};
-#[derive(Clone, Deserialize, Serialize)]
-struct Entry {
-    label: String,
-    desktop: String,
-}
+
+use std::{cell::RefCell, process::Command};
+thread_local! {static STANDALONE_ACTION:RefCell<Option<(Action,Option<focus::Window>)>>=const{RefCell::new(None)};}
 #[derive(Default)]
 struct Launcher {
     entries: Vec<Entry>,
+    profiles: Profiles,
+    profile: Option<String>,
+    target: Option<focus::Window>,
+    choose_profile: bool,
+    shortcut_form: bool,
+    chord: rune::TextEdit,
+    caption: rune::TextEdit,
     anchor: Option<(f32, f32)>,
     hovered: Option<usize>,
     origin: Option<String>,
@@ -35,11 +41,38 @@ struct Launcher {
 thread_local! {static RING:RefCell<Option<OverlayHandle<Launcher>>>=const{RefCell::new(None)};}
 fn initial() -> Launcher {
     let mut s = Launcher::default();
-    match load() {
-        Ok(entries) => s.entries = entries,
-        Err(e) => s.message = e.to_string(),
+    refresh(
+        &mut s,
+        if rune::is_headless() {
+            None
+        } else {
+            focus::current()
+        },
+    );
+    if std::env::args_os().any(|a| a == "--edit-actions-ring") {
+        editor::begin(&mut s)
     }
     s
+}
+fn refresh(s: &mut Launcher, target: Option<focus::Window>) {
+    s.target = target;
+    s.choose_profile = false;
+    s.shortcut_form = false;
+    match load() {
+        Ok(profiles) => {
+            s.profile = s
+                .target
+                .as_ref()
+                .map(|w| w.app.clone())
+                .filter(|id| profiles.apps.contains_key(id));
+            s.entries = profiles.entries(s.profile.as_deref()).to_vec();
+            s.profiles = profiles;
+        }
+        Err(e) => {
+            s.entries.clear();
+            s.message = e.to_string();
+        }
+    }
 }
 pub fn standalone() {
     let app = App::new(rune::AppSpec {
@@ -63,25 +96,24 @@ pub fn standalone() {
         return;
     }
     app.run();
+    if let Some((action, target)) = STANDALONE_ACTION.take() {
+        dispatch::execute(action, target)
+    }
 }
-fn standalone_fallback() {
-    if let Ok(mut child) =
-        std::env::current_exe().and_then(|exe| Command::new(exe).arg("--actions-ring").spawn())
-    {
+fn standalone_fallback(editing: bool) {
+    if let Ok(mut child) = std::env::current_exe().and_then(|exe| {
+        Command::new(exe)
+            .arg(if editing {
+                "--edit-actions-ring"
+            } else {
+                "--actions-ring"
+            })
+            .spawn()
+    }) {
         std::thread::spawn(move || {
             let _ = child.wait();
         });
     }
-}
-fn launch(file: &Path) -> io::Result<()> {
-    let mut child = periphon::linux::command("gio")?
-        .arg("launch")
-        .arg(file)
-        .spawn()?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
 }
 fn color(s: &str) -> rune::Color {
     rune::color::hex(s).unwrap()
@@ -105,13 +137,24 @@ fn select(s: &mut Launcher, index: usize, tx: &mut rune::Tx) {
     let Some(entry) = s.entries.get(index) else {
         return;
     };
-    match desktop_file(&entry.desktop)
-        .ok_or_else(|| io::Error::other("App unavailable. Choose another in Edit ring."))
-        .and_then(|f| launch(&f))
-    {
-        Ok(()) => dismiss(s, tx),
-        Err(e) => s.message = e.to_string(),
+    let action = entry.action.clone();
+    if matches!(action, Action::Shortcut { .. }) && s.target.is_none() {
+        s.message = "Open the ring over an application on KDE Plasma to send a shortcut.".into();
+        return;
     }
+    let target = s.target.clone();
+    if s.host.is_some() {
+        RING.with_borrow(|slot| {
+            if let Some(r) = slot {
+                r.after_hidden(move |_, _| {
+                    std::thread::spawn(move || dispatch::execute(action, target));
+                });
+            }
+        });
+    } else {
+        STANDALONE_ACTION.set(Some((action, target)));
+    }
+    dismiss(s, tx);
 }
 fn hover(s: &mut Launcher, index: usize, inside: bool) {
     if !inside {
@@ -173,7 +216,7 @@ pub fn register(app: &mut App<crate::state::State>) {
     .release_gpu_when_hidden()
     .on_availability(|_, v, _| {
         if v == rune::Availability::Unavailable {
-            standalone_fallback()
+            standalone_fallback(false)
         }
     })
     .on_key(|s, e, tx| {
@@ -197,12 +240,19 @@ pub fn register(app: &mut App<crate::state::State>) {
     RING.with_borrow_mut(|r| *r = Some(app.overlay(spec, state)));
 }
 pub fn open(device: Option<String>, held: bool) {
+    show(device, held, false);
+}
+pub fn configure(device: String) {
+    show(Some(device), false, true);
+}
+fn show(device: Option<String>, held: bool, editing: bool) {
     RING.with_borrow(|slot| {
         if let Some(r) = slot {
             if r.availability() == rune::Availability::Unavailable {
-                standalone_fallback();
+                standalone_fallback(editing);
                 return;
             }
+            let target = focus::current();
             r.update(move |s, _| {
                 s.held = held;
                 s.origin = device;
@@ -211,12 +261,9 @@ pub fn open(device: Option<String>, held: bool) {
                 s.editing = false;
                 s.slot = None;
                 s.message.clear();
-                match load() {
-                    Ok(e) => s.entries = e,
-                    Err(e) => {
-                        s.entries.clear();
-                        s.message = e.to_string()
-                    }
+                refresh(s, target);
+                if editing {
+                    editor::begin(s)
                 }
             });
             r.show();

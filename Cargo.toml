@@ -1,12 +1,15 @@
 [package]
 name = "periphon"
-version = "0.2.0"
+version = "0.3.0"
 license = "GPL-3.0-or-later"
 edition = "2024"
 publish = false
 description = "Modular Rust peripheral manager for Linux"
 
 [dependencies]
+zbus = "5.19"
+futures-lite = "2"
+async-io = "2"
 libc = "0.2"
 signal-hook-registry = "1"
 tempfile = "3"

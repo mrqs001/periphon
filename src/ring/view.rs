@@ -50,15 +50,7 @@ pub(super) fn view(s: &Launcher, _: &mut Cx<Launcher>) -> El {
         .border(1., color("#786389"))
         .hover(color("#503466"))
         .children((0..3).map(|_| rune::el().size(3., 3.).radius(1.5).fill(color("#DEC9EF"))))
-        .on_press(|s: &mut Launcher| {
-            s.held = false;
-            s.hovered = None;
-            s.editing = true;
-            s.slot = None;
-            s.search = Default::default();
-            s.apps = editor::installed();
-            s.message.clear();
-        });
+        .on_press(editor::begin);
     panel = panel.child(hub);
     for (i, e) in s.entries.iter().enumerate() {
         let (x, y) = bubble_center(i, s.entries.len());

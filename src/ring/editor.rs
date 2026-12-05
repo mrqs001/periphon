@@ -1,14 +1,21 @@
-use super::{Entry, Launcher, color, config::path};
-use periphon::linux::preferences::home;
+use super::{
+    Action, Entry, Launcher, color,
+    config::{app_id, roots},
+};
 use rune::{El, ScrollSpec, TextStyle, col, row, text};
 use std::{collections::BTreeMap, fs};
-pub(super) fn installed() -> Vec<Entry> {
-    let mut roots = vec![home("XDG_DATA_HOME", ".local/share")];
-    roots.extend(std::env::split_paths(
-        &std::env::var_os("XDG_DATA_DIRS").unwrap_or("/usr/local/share:/usr/share".into()),
-    ));
+pub(super) fn begin(s: &mut Launcher) {
+    s.held = false;
+    s.hovered = None;
+    s.editing = true;
+    s.slot = None;
+    s.search = Default::default();
+    s.apps = installed();
+    s.message.clear();
+}
+fn installed() -> Vec<Entry> {
     let mut apps = BTreeMap::new();
-    for root in roots {
+    for root in roots() {
         let Ok(files) = fs::read_dir(root.join("applications")) else {
             continue;
         };
@@ -37,12 +44,7 @@ pub(super) fn installed() -> Vec<Entry> {
     }
     let mut entries: Vec<_> = apps
         .into_iter()
-        .filter_map(|(desktop, label)| {
-            Some(Entry {
-                desktop,
-                label: label?.chars().take(24).collect(),
-            })
-        })
+        .filter_map(|(desktop, label)| Some(Entry::app(label?.chars().take(24).collect(), desktop)))
         .collect();
     entries.sort_by_key(|e| e.label.to_lowercase());
     entries
@@ -65,33 +67,99 @@ fn action(label: &str, f: impl Fn(&mut Launcher) + 'static) -> El {
         )
         .on_press(f)
 }
-fn save(s: &mut Launcher, entries: Vec<Entry>) {
-    let result = serde_json::to_vec_pretty(&entries)
-        .map_err(std::io::Error::other)
-        .and_then(|b| periphon::linux::preferences::atomic(&path(), &b));
-    match result {
-        Ok(()) => {
-            s.entries = entries;
-            s.slot = None;
-            s.message.clear();
+fn profile(s: &mut Launcher, id: Option<String>) {
+    s.entries = s.profiles.entries(id.as_deref()).to_vec();
+    s.profile = id;
+    s.slot = None;
+    s.choose_profile = false;
+    s.shortcut_form = false;
+    s.message.clear();
+    s.search = Default::default();
+}
+fn save(s: &mut Launcher, entries: Option<Vec<Entry>>) {
+    match s.profiles.update(s.profile.as_deref(), entries) {
+        Ok(next) => {
+            s.profiles = next;
+            profile(s, s.profile.clone());
         }
         Err(e) => s.message = e.to_string(),
     }
+}
+fn assign(s: &mut Launcher, entry: Entry) {
+    let Some(i) = s.slot else { return };
+    let mut entries = s.entries.clone();
+    if i == entries.len() {
+        entries.push(entry)
+    } else if let Some(slot) = entries.get_mut(i) {
+        *slot = entry
+    } else {
+        return;
+    }
+    save(s, Some(entries));
+}
+fn edit_slot(s: &mut Launcher, i: usize) {
+    s.slot = Some(i);
+    s.shortcut_form = false;
+    s.search = Default::default();
+    s.caption = Default::default();
+    s.chord = Default::default();
+    if let Some(Entry {
+        label,
+        action: Action::Shortcut { chord },
+    }) = s.entries.get(i)
+    {
+        s.caption = rune::TextEdit::new(label);
+        s.chord = rune::TextEdit::new(chord);
+    }
+}
+fn field(
+    value: &rune::TextEdit,
+    id: &'static str,
+    hint: &'static str,
+    edit: fn(&mut Launcher) -> &mut rune::TextEdit,
+) -> El {
+    rune::text_input(value, TextStyle::new(13., 500.))
+        .single_line()
+        .key(id)
+        .label(hint)
+        .h(32.)
+        .w_full()
+        .color(color("#FFFFFF"))
+        .placeholder(hint, color("#B8A7C6"))
+        .on_edit(edit)
+}
+fn app_key(entry: &Entry) -> Option<String> {
+    match &entry.action {
+        Action::Application { desktop } => Some(app_id(desktop)),
+        _ => None,
+    }
+}
+fn profile_label(s: &Launcher, id: &str) -> String {
+    s.apps
+        .iter()
+        .find(|e| app_key(e).as_deref() == Some(id))
+        .map(|e| e.label.clone())
+        .unwrap_or_else(|| id.to_owned())
 }
 pub(super) fn view(s: &Launcher) -> El {
     let mut pane = col()
         .size(320., 320.)
         .padding(14.)
-        .gap(6.)
+        .gap(5.)
         .radius(12.)
         .fill(color("#191420"))
         .border(1., color("#614C70"));
     let mut items = col().w_full();
-    let title = if s.slot.is_some() {
-        "Choose an application"
+    let title = if s.choose_profile {
+        "Choose a profile"
+    } else if s.shortcut_form {
+        "Keyboard shortcut"
+    } else if s.slot.is_some() {
+        "Choose an action"
     } else {
-        "Edit actions"
+        "Edit Actions Ring"
     };
+    let back = s.slot.is_some() || s.choose_profile;
     pane = pane.child(
         row()
             .w_full()
@@ -102,72 +170,152 @@ pub(super) fn view(s: &Launcher) -> El {
                     .color(color("#E8CCFF"))
                     .font(TextStyle::new(16., 650.)),
             )
-            .child(action(
-                if s.slot.is_some() { "Back" } else { "Done" },
-                |s| {
-                    if s.slot.is_some() {
-                        s.slot = None
-                    } else {
-                        s.editing = false
-                    }
-                    s.message.clear()
-                },
-            )),
+            .child(action(if back { "Back" } else { "Done" }, |s| {
+                if s.shortcut_form {
+                    s.shortcut_form = false
+                } else if s.slot.is_some() {
+                    s.slot = None
+                } else if s.choose_profile {
+                    s.choose_profile = false
+                } else {
+                    let active = s
+                        .target
+                        .as_ref()
+                        .map(|w| w.app.clone())
+                        .filter(|id| s.profiles.apps.contains_key(id));
+                    profile(s, active);
+                    s.editing = false;
+                }
+                s.search = Default::default();
+                s.message.clear()
+            })),
     );
-    if let Some(i) = s.slot {
-        pane = pane.child(
-            rune::text_input(&s.search, TextStyle::new(13., 500.))
-                .single_line()
-                .key("find-app")
-                .label("Search installed applications")
-                .h(30.)
-                .w_full()
-                .color(color("#FFFFFF"))
-                .placeholder("Search installed apps", color("#B8A7C6"))
-                .on_edit(|s: &mut Launcher| &mut s.search),
-        );
+    if s.shortcut_form {
+        pane = pane
+            .child(field(
+                &s.caption,
+                "shortcut-label",
+                "Label, e.g. Find",
+                |s| &mut s.caption,
+            ))
+            .child(field(
+                &s.chord,
+                "shortcut-chord",
+                "Shortcut, e.g. Ctrl+F",
+                |s| &mut s.chord,
+            ))
+            .child(action("Save shortcut", |s| {
+                let chord = s.chord.text.trim().to_owned();
+                if let Err(e) = super::shortcut::keys(&chord) {
+                    s.message = e.to_string();
+                    return;
+                }
+                let name = s.caption.text.trim();
+                assign(
+                    s,
+                    Entry {
+                        label: if name.is_empty() {
+                            chord.clone()
+                        } else {
+                            name.into()
+                        },
+                        action: Action::Shortcut { chord },
+                    },
+                );
+            }));
+    } else if s.choose_profile || s.slot.is_some() {
+        if s.choose_profile {
+            items = items.child(action("Default ring", |s| profile(s, None)));
+            if let Some(w) = &s.target {
+                let id = w.app.clone();
+                items = items.child(action(
+                    &format!("Current app · {}", profile_label(s, &id)),
+                    move |s| profile(s, Some(id.clone())),
+                ));
+            }
+        } else {
+            items = items
+                .child(action("Keyboard shortcut…", |s| {
+                    s.shortcut_form = true;
+                    s.message.clear()
+                }))
+                .child(action("Capture a region", |s| {
+                    assign(s, Entry::screenshot())
+                }));
+        }
+        pane = pane.child(field(
+            &s.search,
+            "ring-search",
+            "Search applications",
+            |s| &mut s.search,
+        ));
         let query = s.search.text.to_lowercase();
+        let mut seen = std::collections::BTreeSet::new();
+        if s.choose_profile {
+            for id in s.profiles.apps.keys() {
+                let name = profile_label(s, id);
+                if name.to_lowercase().contains(&query) || id.contains(&query) {
+                    seen.insert(id.clone());
+                    let id = id.clone();
+                    items = items.child(action(&format!("{name} · custom"), move |s| {
+                        profile(s, Some(id.clone()))
+                    }));
+                }
+            }
+        }
         for e in s
             .apps
             .iter()
             .filter(|e| e.label.to_lowercase().contains(&query))
         {
-            let entry = e.clone();
-            items = items.child(action(&e.label, move |s| {
-                let mut entries = s.entries.clone();
-                if i == entries.len() {
-                    entries.push(entry.clone())
-                } else if let Some(slot) = entries.get_mut(i) {
-                    *slot = entry.clone()
+            if s.choose_profile {
+                let Some(id) = app_key(e) else { continue };
+                if seen.contains(&id) {
+                    continue;
                 }
-                save(s, entries);
-            }));
+                items = items.child(action(&e.label, move |s| profile(s, Some(id.clone()))));
+            } else {
+                let entry = e.clone();
+                items = items.child(action(&e.label, move |s| assign(s, entry.clone())));
+            }
         }
     } else {
+        let label = s
+            .profile
+            .as_ref()
+            .map(|id| profile_label(s, id))
+            .unwrap_or_else(|| "Default ring".into());
+        pane = pane.child(action(&format!("Profile · {label}  ▾"), |s| {
+            s.choose_profile = true;
+            s.search = Default::default()
+        }));
         for (i, e) in s.entries.iter().enumerate() {
-            let mut line =
-                row()
-                    .w_full()
-                    .center_y()
-                    .justify_between()
-                    .child(action(&e.label, move |s| {
-                        s.search = Default::default();
-                        s.slot = Some(i)
-                    }));
+            let label = match &e.action {
+                Action::Shortcut { chord } if e.label != *chord => format!("{} · {chord}", e.label),
+                _ => e.label.clone(),
+            };
+            let mut line = row()
+                .w_full()
+                .center_y()
+                .justify_between()
+                .child(action(&label, move |s| edit_slot(s, i)));
             if s.entries.len() > 1 {
                 line = line.child(action("Remove", move |s| {
                     let mut entries = s.entries.clone();
                     entries.remove(i);
-                    save(s, entries)
+                    save(s, Some(entries))
                 }));
             }
             items = items.child(line);
         }
         if s.entries.len() < 8 {
-            items = items.child(action("+ Add action", |s| {
-                s.search = Default::default();
-                s.slot = Some(s.entries.len())
-            }));
+            items = items.child(action("+ Add action", |s| edit_slot(s, s.entries.len())))
+        }
+        if s.profile
+            .as_ref()
+            .is_some_and(|id| s.profiles.apps.contains_key(id))
+        {
+            items = items.child(action("Use default for this app", |s| save(s, None)));
         }
     }
     pane = pane.child(

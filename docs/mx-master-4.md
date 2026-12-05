@@ -6,14 +6,25 @@
 | MagSpeed wheel and SmartShift | Read and change wheel mode, adaptive sensitivity, ratchet force, high-resolution scrolling and scroll direction. |
 | Horizontal thumb wheel | Horizontal input works through Linux. Periphon can reverse its direction. |
 | Eight buttons and Haptic Sense Panel | The primary clicks keep their desktop functions. Periphon offers firmware-supported auxiliary button assignments and listens for the thumb panel while running. |
-| Actions Ring | Up to eight app icons surround the pointer. Tap the thumb panel and click an icon, or hold the panel, hover an icon and release. The center menu lets you add, replace or remove apps. |
+| Actions Ring | Up to eight actions surround the pointer. Tap the thumb panel and click an icon, or hold the panel, hover an icon and release. The center menu configures app launches, keyboard shortcuts and region captures. |
 | Haptic feedback | Entering a new action bubble plays one pulse. Choose the waveform or turn feedback off. Periphon stores the choice on this computer and sends the selected pattern to the mouse. |
 | Bluetooth LE, Logi Bolt and Easy-Switch | Linux handles Bluetooth pairing. Periphon detects responding devices after a host switch. The hardware button supports up to three paired hosts. Periphon’s ring and haptic feedback were tested on Bolt, and DPI write and readback were tested over direct Bluetooth. |
 | Power and physical design | Battery reporting, USB-C charging, quiet clicks and tracking on glass. Logitech rates battery life up to 70 days, depending on usage. |
-| Options+ software services | Flow between computers, automatic per-app profiles, Smart Actions, marketplace plug-ins, app-specific haptic events and firmware updates are outside the current implementation. |
+| Options+ software services | Flow between computers, Smart Actions, marketplace plug-ins, app-specific haptic events and firmware updates are outside the current implementation. |
 
 Logitech documents the sensor, wheels, buttons and connectivity in its [specifications](https://hub.sync.logitech.com/mx-master-4/post/specifications---mx-master-4-56yxP4pGopsEsxB) and [datasheet](https://www.logitech.com/content/dam/logitech/en/business/pdf/mx-master-4-business-datasheet.pdf). Its [product page](https://www.logitech.com/en-us/shop/p/mx-master-4) describes the vendor software integrations. The first-party HID++ implementation uses [Logitech’s protocol documentation](https://github.com/Logitech/cpg-docs) and published [on-device haptic measurements](https://github.com/renangraciano/logi-tune-linux/blob/main/docs/haptic-waveforms.md).
 
+## Configure the Actions Ring
+
+Open **Configure Actions Ring** in the mouse controls or click the center of the ring. Choose **Profile** to edit the default ring or a particular application. An app starts with the default actions. Its first edit saves a separate ring. **Use default for this app** removes the override.
+
+Select an existing action or **+ Add action**. Choose an application, **Capture a region**, or **Keyboard shortcut**. For a shortcut, enter a label and a chord such as `Ctrl+F` or `Ctrl+Shift+T`. The shortcut can include Ctrl, Shift, Alt or Super and one letter, digit, punctuation mark, function key or navigation key.
+
+On KDE Plasma, opening the ring captures the foreground window’s identity. Periphon selects the matching ring and checks that the same window has focus before sending a shortcut. On first use, the desktop asks for keyboard access for the current session. Other desktops can use the default ring for application launches and region captures.
+
+**Screenshot** opens Flameshot’s region picker after the ring disappears. If Flameshot is absent, Periphon looks for Spectacle, GNOME Screenshot or Xfce Screenshooter. Existing rings keep their apps and order when upgraded, and the original Screenshot entry becomes a region capture.
+
 <img src="images/actions-ring.png" alt="Periphon Actions Ring with four configurable applications" width="270">
+<img src="images/action-profiles.png" alt="Example Editor profile with a Find keyboard shortcut" width="270">
 
 Logitech describes feedback on navigation and on activation in its [haptic feedback guide](https://hub.sync.logitech.com/mx-master-4/post/haptic-feedback-guide-fgAEJmLZXL9iQXK). Periphon uses one software pulse on hover.

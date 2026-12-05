@@ -32,19 +32,19 @@ pub(super) fn controls(s: &State, p: &Peripheral) -> El {
         let origin = p.id.clone();
         pane = pane.child(super::widgets::interactive(
             row()
-                .key("open-actions-ring")
+                .key("configure-actions-ring")
                 .role("button")
-                .label("Open Actions Ring")
+                .label("Configure Actions Ring")
                 .h(38.)
                 .center_y()
                 .child(super::theme::label(
-                    "Open Actions Ring",
+                    "Configure Actions Ring",
                     14.,
                     600.,
                     super::theme::ACCENT,
                 )),
             true,
-            move |_| crate::ring::open(Some(origin.clone()), false),
+            move |_| crate::ring::configure(origin.clone()),
         ));
     }
     let target = DeviceId::Peripheral(p.id.clone());

@@ -1,5 +1,5 @@
 //! Original monochrome glyphs sized for the radial launcher.
-use super::{Entry, color};
+use super::{Action, Entry, color};
 use rune::{El, Icon, TextStyle, icon, text};
 macro_rules! glyph{($name:ident,$path:literal)=>{static $name:Icon=Icon{name:stringify!($name),view:24.,body:concat!(r#"<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d=""#,$path,r#""/></g>"#)};}}
 glyph!(
@@ -20,7 +20,11 @@ glyph!(
 );
 pub(super) fn action(e: &Entry, active: bool) -> El {
     let ink = color(if active { "#FFFFFF" } else { "#E8E2ED" });
-    let id = e.desktop.to_lowercase();
+    let id = match &e.action {
+        Action::Application { desktop } => desktop.to_lowercase(),
+        Action::RegionScreenshot => "screenshot".into(),
+        Action::Shortcut { .. } => String::new(),
+    };
     let glyph = if ["dolphin", "nautilus", "thunar", "nemo"]
         .iter()
         .any(|s| id.contains(s))
