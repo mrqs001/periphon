@@ -16,11 +16,11 @@ Logitech documents the sensor, wheels, buttons and connectivity in its [specific
 
 ## Configure the Actions Ring
 
-Open **Configure Actions Ring** in the mouse controls or click the center of the ring. Choose **Profile** to edit the default ring or a particular application. An app starts with the default actions. Its first edit saves a separate ring. **Use default for this app** removes the override.
+Open **Configure Actions Ring** in the mouse controls or click the center of the ring. In **Profile**, choose **Default ring** to use it in every application, including after a restart. Choose **Follow active app** to resume automatic switching. You can edit a saved app profile in either mode. An app starts with the default actions. Its first edit saves a separate ring. **Remove app override** deletes the selected app’s custom ring.
 
 Select an existing action or **+ Add action**. Choose an application, **Capture a region**, or **Keyboard shortcut**. For a shortcut, press the combination you want, such as **Ctrl+Shift+T**, then choose **Save shortcut**. You can give it a label, record it again, or press **Esc** while recording to keep the previous combination. The shortcut can include Ctrl, Shift, Alt or Super and one letter, digit, punctuation mark, function key or navigation key.
 
-On KDE Plasma, opening the ring captures the foreground window’s identity. Periphon selects the matching ring and checks that the same window has focus before sending a shortcut. On first use, the desktop asks for keyboard access for the current session. Other desktops can use the default ring for application launches and region captures.
+On KDE Plasma, opening the ring captures the foreground window’s identity. With **Follow active app** enabled, Periphon selects the matching ring. In either mode, it checks that the same window has focus before sending a shortcut. On first use, the desktop asks for keyboard access for the current session. Other desktops can use the default ring for application launches and region captures.
 
 **Screenshot** opens Flameshot’s region picker after the ring disappears. If Flameshot is absent, Periphon looks for Spectacle, GNOME Screenshot or Xfce Screenshooter. Existing rings keep their apps and order when upgraded, and the original Screenshot entry becomes a region capture.
 

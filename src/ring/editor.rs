@@ -1,6 +1,6 @@
 use super::{
     Action, Entry, Launcher, color,
-    config::{app_id, roots},
+    config::{ProfileMode, Profiles, app_id, roots},
 };
 use rune::{El, ScrollSpec, TextStyle, col, row, text};
 use std::{collections::BTreeMap, fs};
@@ -78,6 +78,19 @@ fn profile(s: &mut Launcher, id: Option<String>) {
     s.recording = None;
     s.message.clear();
     s.search = Default::default();
+}
+fn use_active(s: &mut Launcher) {
+    let selected = s.profiles.active(s.target.as_ref().map(|w| w.app.as_str()));
+    profile(s, selected);
+}
+fn select_mode(s: &mut Launcher, mode: ProfileMode) {
+    match Profiles::set_mode(mode) {
+        Ok(profiles) => {
+            s.profiles = profiles;
+            use_active(s);
+        }
+        Err(e) => s.message = e.to_string(),
+    }
 }
 fn save(s: &mut Launcher, entries: Option<Vec<Entry>>) {
     match s.profiles.update(s.profile.as_deref(), entries) {
@@ -182,12 +195,7 @@ pub(super) fn view(s: &Launcher) -> El {
                 } else if s.choose_profile {
                     s.choose_profile = false
                 } else {
-                    let active = s
-                        .target
-                        .as_ref()
-                        .map(|w| w.app.clone())
-                        .filter(|id| s.profiles.apps.contains_key(id));
-                    profile(s, active);
+                    use_active(s);
                     s.editing = false;
                 }
                 s.search = Default::default();
@@ -224,7 +232,21 @@ pub(super) fn view(s: &Launcher) -> El {
             }));
     } else if s.choose_profile || s.slot.is_some() {
         if s.choose_profile {
-            items = items.child(action("Default ring", |s| profile(s, None)));
+            for (label, mode) in [
+                ("Default ring", ProfileMode::DefaultOnly),
+                ("Follow active app", ProfileMode::FollowApp),
+            ] {
+                let mut option = action(label, move |s| select_mode(s, mode));
+                if s.profiles.mode == mode {
+                    option = option.gap(8.).child(text("✓").color(color("#E8CCFF")));
+                }
+                items = items.child(option);
+            }
+            items = items.child(
+                text("Edit app profiles")
+                    .color(color("#B8A7C6"))
+                    .font(TextStyle::new(12., 500.)),
+            );
             if let Some(w) = &s.target {
                 let id = w.app.clone();
                 items = items.child(action(
@@ -316,7 +338,7 @@ pub(super) fn view(s: &Launcher) -> El {
             .as_ref()
             .is_some_and(|id| s.profiles.apps.contains_key(id))
         {
-            items = items.child(action("Use default for this app", |s| save(s, None)));
+            items = items.child(action("Remove app override", |s| save(s, None)));
         }
     }
     pane = pane.child(

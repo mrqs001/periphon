@@ -63,11 +63,7 @@ fn refresh(s: &mut Launcher, target: Option<focus::Window>) {
     s.recording = None;
     match load() {
         Ok(profiles) => {
-            s.profile = s
-                .target
-                .as_ref()
-                .map(|w| w.app.clone())
-                .filter(|id| profiles.apps.contains_key(id));
+            s.profile = profiles.active(s.target.as_ref().map(|w| w.app.as_str()));
             s.entries = profiles.entries(s.profile.as_deref()).to_vec();
             s.profiles = profiles;
         }

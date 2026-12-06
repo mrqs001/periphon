@@ -29,13 +29,45 @@ impl Entry {
         }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ProfileMode {
+    #[default]
+    FollowApp,
+    DefaultOnly,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Profiles {
+    #[serde(default)]
+    pub mode: ProfileMode,
     pub default: Vec<Entry>,
     #[serde(default)]
     pub apps: BTreeMap<String, Vec<Entry>>,
 }
 impl Profiles {
+    pub fn active(&self, app: Option<&str>) -> Option<String> {
+        match self.mode {
+            ProfileMode::DefaultOnly => None,
+            ProfileMode::FollowApp => app
+                .filter(|id| self.apps.contains_key(*id))
+                .map(str::to_owned),
+        }
+    }
+
+    pub fn set_mode(mode: ProfileMode) -> io::Result<Self> {
+        let _lock = periphon::linux::preferences::lock("actions.lock")?;
+        let mut next = load()?;
+        if next.mode != mode {
+            next.mode = mode;
+            next.persist()?;
+        }
+        Ok(next)
+    }
+    fn persist(&self) -> io::Result<()> {
+        self.validate()?;
+        atomic(&path(), &serde_json::to_vec_pretty(self)?)
+    }
     pub fn entries(&self, app: Option<&str>) -> &[Entry] {
         app.and_then(|id| self.apps.get(id))
             .unwrap_or(&self.default)
@@ -58,8 +90,7 @@ impl Profiles {
             }
             (None, None) => return Err(io::Error::other("The default ring is required")),
         }
-        next.validate()?;
-        atomic(&path(), &serde_json::to_vec_pretty(&next)?)?;
+        next.persist()?;
         Ok(next)
     }
     fn validate(&self) -> io::Result<()> {
@@ -128,6 +159,7 @@ impl Default for Profiles {
             )
         };
         Self {
+            mode: ProfileMode::default(),
             default: vec![
                 app(
                     "Files",
@@ -175,6 +207,7 @@ fn decode(bytes: &[u8]) -> io::Result<Profiles> {
     let profiles = match serde_json::from_slice(bytes)? {
         Stored::Profiles(p) => p,
         Stored::Legacy(entries) => Profiles {
+            mode: ProfileMode::default(),
             default: entries
                 .into_iter()
                 .map(|e| {
@@ -214,6 +247,23 @@ mod tests {
         let p=decode(br#"[{"label":"Screenshot","desktop":"org.kde.spectacle.desktop"},{"label":"My capture","desktop":"org.kde.spectacle.desktop"}]"#).unwrap();
         assert_eq!(p.default[0], Entry::screenshot());
         assert!(matches!(p.default[1].action, Action::Application { .. }));
+    }
+    #[test]
+    fn default_selection_survives_reload_with_a_matching_app() {
+        let bytes = br#"{"default":[{"label":"Capture","type":"region_screenshot"}],"apps":{"browser":[{"label":"Find","type":"shortcut","chord":"Ctrl+F"}]}}"#;
+        let mut p = decode(bytes).unwrap();
+        assert_eq!(p.active(Some("browser")).as_deref(), Some("browser"));
+        p.mode = ProfileMode::DefaultOnly;
+        let mut reopened = decode(&serde_json::to_vec(&p).unwrap()).unwrap();
+        for app in [Some("browser"), None, Some("editor"), Some("browser")] {
+            assert_eq!(reopened.entries(reopened.active(app).as_deref()), p.default);
+        }
+        reopened.mode = ProfileMode::FollowApp;
+        assert_eq!(
+            reopened.entries(reopened.active(Some("browser")).as_deref())[0].label,
+            "Find"
+        );
+        assert_eq!(reopened.active(Some("editor")), None);
     }
     #[test]
     fn app_override_and_fallback_survive_round_trip() {
