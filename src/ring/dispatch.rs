@@ -1,8 +1,4 @@
-use super::{
-    config::{Action, desktop_file},
-    focus::Window,
-    shortcut,
-};
+use super::{config::Action, focus::Window, shortcut};
 use std::{io, process::Command};
 
 pub(super) fn run(
@@ -10,12 +6,8 @@ pub(super) fn run(
     target: Option<Window>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut command = match action {
-        Action::Application { desktop } => {
-            let file = desktop_file(&desktop)
-                .ok_or_else(|| io::Error::other("Application is no longer installed"))?;
-            let mut c = periphon::linux::command("gio")?;
-            c.arg("launch").arg(file);
-            c
+        Action::Application { desktop, folder } => {
+            super::folder::launch(&desktop, folder.as_deref())?
         }
         Action::Shortcut { chord } => {
             let window = target.ok_or_else(|| {

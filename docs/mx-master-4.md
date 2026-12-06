@@ -20,6 +20,8 @@ Open **Configure Actions Ring** in the mouse controls or click the center of the
 
 Select an existing action or **+ Add action**. Choose an application, **Capture a region**, or **Keyboard shortcut**. For a shortcut, press the combination you want, such as **Ctrl+Shift+T**, then choose **Save shortcut**. You can give it a label, record it again, or press **Esc** while recording to keep the previous combination. The shortcut can include Ctrl, Shift, Alt or Super and one letter, digit, punctuation mark, function key or navigation key.
 
+Choose **Folder…** beside **Files** or **Terminal** to set its starting directory. Enter an absolute path or a path starting with `~/`, then choose **Save folder**. Clear the field to restore that application’s usual starting directory.
+
 On KDE Plasma, opening the ring captures the foreground window’s identity. With **Follow active app** enabled, Periphon selects the matching ring. In either mode, it checks that the same window has focus before sending a shortcut. On first use, the desktop asks for keyboard access for the current session. Other desktops can use the default ring for application launches and region captures.
 
 **Screenshot** opens Flameshot’s region picker after the ring disappears. If Flameshot is absent, Periphon looks for Spectacle, GNOME Screenshot or Xfce Screenshooter. Existing rings keep their apps and order when upgraded, and the original Screenshot entry becomes a region capture.

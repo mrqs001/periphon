@@ -21,7 +21,7 @@ glyph!(
 pub(super) fn action(e: &Entry, active: bool) -> El {
     let ink = color(if active { "#FFFFFF" } else { "#E8E2ED" });
     let id = match &e.action {
-        Action::Application { desktop } => desktop.to_lowercase(),
+        Action::Application { desktop, .. } => desktop.to_lowercase(),
         Action::RegionScreenshot => "screenshot".into(),
         Action::Shortcut { .. } => String::new(),
     };

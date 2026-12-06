@@ -75,6 +75,7 @@ fn profile(s: &mut Launcher, id: Option<String>) {
     s.slot = None;
     s.choose_profile = false;
     s.shortcut_form = false;
+    s.folder_input = None;
     s.recording = None;
     s.message.clear();
     s.search = Default::default();
@@ -116,6 +117,7 @@ fn assign(s: &mut Launcher, entry: Entry) {
 fn edit_slot(s: &mut Launcher, i: usize) {
     s.slot = Some(i);
     s.shortcut_form = false;
+    s.folder_input = None;
     s.recording = None;
     s.search = Default::default();
     s.caption = Default::default();
@@ -127,6 +129,30 @@ fn edit_slot(s: &mut Launcher, i: usize) {
     {
         s.caption = rune::TextEdit::new(label);
         s.chord = chord.clone();
+    }
+}
+fn edit_folder(s: &mut Launcher, index: usize) {
+    edit_slot(s, index);
+    if let Action::Application { folder, .. } = &s.entries[index].action {
+        s.folder_input = Some(rune::TextEdit::new(folder.as_deref().unwrap_or("")));
+    }
+}
+
+fn save_folder(s: &mut Launcher) {
+    let (Some(index), Some(input)) = (s.slot, &s.folder_input) else {
+        return;
+    };
+    let value = &input.text;
+    if !value.is_empty()
+        && let Err(e) = super::folder::directory(value)
+    {
+        s.message = e.to_string();
+        return;
+    }
+    let mut entry = s.entries[index].clone();
+    if let Action::Application { folder, .. } = &mut entry.action {
+        *folder = (!value.is_empty()).then(|| value.clone());
+        assign(s, entry);
     }
 }
 fn field(
@@ -147,7 +173,7 @@ fn field(
 }
 fn app_key(entry: &Entry) -> Option<String> {
     match &entry.action {
-        Action::Application { desktop } => Some(app_id(desktop)),
+        Action::Application { desktop, .. } => Some(app_id(desktop)),
         _ => None,
     }
 }
@@ -167,7 +193,9 @@ pub(super) fn view(s: &Launcher) -> El {
         .fill(color("#191420"))
         .border(1., color("#614C70"));
     let mut items = col().w_full();
-    let title = if s.choose_profile {
+    let title = if s.folder_input.is_some() {
+        "Starting folder"
+    } else if s.choose_profile {
         "Choose a profile"
     } else if s.shortcut_form {
         "Keyboard shortcut"
@@ -188,7 +216,9 @@ pub(super) fn view(s: &Launcher) -> El {
                     .font(TextStyle::new(16., 650.)),
             )
             .child(action(if back { "Back" } else { "Done" }, |s| {
-                if s.shortcut_form {
+                if s.folder_input.take().is_some() {
+                    s.slot = None;
+                } else if s.shortcut_form {
                     s.shortcut_form = false
                 } else if s.slot.is_some() {
                     s.slot = None
@@ -202,7 +232,18 @@ pub(super) fn view(s: &Launcher) -> El {
                 s.message.clear()
             })),
     );
-    if s.shortcut_form {
+    if let Some(input) = &s.folder_input {
+        pane = pane
+            .child(field(input, "starting-folder", "Folder path", |s| {
+                s.folder_input.as_mut().expect("folder editor open")
+            }))
+            .child(
+                text("Leave blank for the application’s default folder.")
+                    .wrap()
+                    .color(color("#B8A7C6")),
+            )
+            .child(action("Save folder", save_folder));
+    } else if s.shortcut_form {
         pane = pane
             .child(field(
                 &s.caption,
@@ -322,6 +363,11 @@ pub(super) fn view(s: &Launcher) -> El {
                 .center_y()
                 .justify_between()
                 .child(action(&label, move |s| edit_slot(s, i)));
+            if let Action::Application { desktop, .. } = &e.action
+                && super::folder::supported(desktop).is_some()
+            {
+                line = line.child(action("Folder…", move |s| edit_folder(s, i)));
+            }
             if s.entries.len() > 1 {
                 line = line.child(action("Remove", move |s| {
                     let mut entries = s.entries.clone();

@@ -3,6 +3,7 @@ mod config;
 mod dispatch;
 mod editor;
 mod focus;
+mod folder;
 mod recorder;
 mod shortcut;
 mod view;
@@ -25,6 +26,7 @@ struct Launcher {
     target: Option<focus::Window>,
     choose_profile: bool,
     shortcut_form: bool,
+    folder_input: Option<rune::TextEdit>,
     chord: String,
     recording: Option<rune::Mods>,
     caption: rune::TextEdit,
@@ -60,6 +62,7 @@ fn refresh(s: &mut Launcher, target: Option<focus::Window>) {
     s.target = target;
     s.choose_profile = false;
     s.shortcut_form = false;
+    s.folder_input = None;
     s.recording = None;
     match load() {
         Ok(profiles) => {

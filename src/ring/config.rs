@@ -11,15 +11,24 @@ pub(super) struct Entry {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(super) enum Action {
-    Application { desktop: String },
-    Shortcut { chord: String },
+    Application {
+        desktop: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<String>,
+    },
+    Shortcut {
+        chord: String,
+    },
     RegionScreenshot,
 }
 impl Entry {
     pub fn app(label: String, desktop: String) -> Self {
         Self {
             label,
-            action: Action::Application { desktop },
+            action: Action::Application {
+                desktop,
+                folder: None,
+            },
         }
     }
     pub fn screenshot() -> Self {
