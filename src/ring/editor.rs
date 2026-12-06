@@ -234,6 +234,11 @@ pub(super) fn view(s: &Launcher) -> El {
     );
     if let Some(input) = &s.folder_input {
         pane = pane
+            .child(
+                button("Browse…")
+                    .key("browse-folder")
+                    .on_press_tx(super::folder::browse),
+            )
             .child(field(input, "starting-folder", "Folder path", |s| {
                 s.folder_input.as_mut().expect("folder editor open")
             }))

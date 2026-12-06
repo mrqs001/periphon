@@ -27,6 +27,7 @@ struct Launcher {
     choose_profile: bool,
     shortcut_form: bool,
     folder_input: Option<rune::TextEdit>,
+    picking_folder: bool,
     chord: String,
     recording: Option<rune::Mods>,
     caption: rune::TextEdit,
@@ -90,7 +91,7 @@ pub fn standalone() {
         ..Default::default()
     })
     .on_focus(|s, focused, tx| {
-        if !focused && s.focused {
+        if !focused && s.focused && !s.picking_folder {
             tx.quit()
         }
         s.focused = focused
@@ -232,7 +233,7 @@ pub fn register(app: &mut App<crate::state::State>) {
         }
     })
     .on_focus(|s, focused, tx| {
-        if !focused && s.focused {
+        if !focused && s.focused && !s.picking_folder {
             dismiss(s, tx);
         }
         s.focused = focused
@@ -257,7 +258,11 @@ fn show(device: Option<String>, held: bool, editing: bool) {
                 return;
             }
             let target = focus::current();
+            let handle = r.clone();
             r.update(move |s, _| {
+                if s.picking_folder {
+                    return;
+                }
                 s.held = held;
                 s.origin = device;
                 s.hovered = None;
@@ -269,9 +274,9 @@ fn show(device: Option<String>, held: bool, editing: bool) {
                 if editing {
                     editor::begin(s)
                 }
+                handle.show();
+                handle.request_keys();
             });
-            r.show();
-            r.request_keys();
         }
     })
 }

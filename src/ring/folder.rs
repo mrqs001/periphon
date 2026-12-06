@@ -1,5 +1,5 @@
 //! Starting directories for file managers and terminals offered by the ring.
-use super::config::desktop_file;
+use super::{Launcher, RING, config::desktop_file};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -52,6 +52,63 @@ pub(super) fn directory(value: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+fn finish_picker(s: &mut Launcher, result: rune::FileDialogResult) {
+    s.picking_folder = false;
+    let Some(input) = s.folder_input.as_mut() else {
+        return;
+    };
+    match result {
+        Ok(Some(path)) => match path.to_str() {
+            Some(path) => *input = rune::TextEdit::new(path),
+            None => s.message = "This folder name cannot be displayed as text.".into(),
+        },
+        Ok(None) => {}
+        Err(e) => s.message = format!("Could not open the folder picker. {e}"),
+    }
+}
+
+pub(super) fn browse(s: &mut Launcher, tx: &mut rune::Tx) {
+    let Some(input) = s.folder_input.as_ref() else {
+        return;
+    };
+    if s.picking_folder {
+        return;
+    }
+    let options = rune::FileDialogOptions {
+        title: "Choose a starting folder".into(),
+        directory: directory(&input.text).ok().or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_dir())
+        }),
+        ..Default::default()
+    };
+    s.message.clear();
+    s.picking_folder = true;
+    let overlay = RING.with_borrow(Clone::clone);
+    if let Some(overlay) = overlay {
+        // The ring takes pointer input over the full display. Unmap it before
+        // opening the desktop chooser, then return to this same editor.
+        let handle = overlay.clone();
+        overlay.after_hidden(move |_, _| {
+            std::thread::spawn(move || {
+                let result = futures_lite::future::block_on(
+                    rune::FileDialogs::native().open_folder(options),
+                );
+                let editor = handle.clone();
+                handle.update(move |s, _| {
+                    finish_picker(s, result);
+                    editor.show();
+                    editor.request_keys();
+                });
+            });
+        });
+        overlay.hide();
+    } else {
+        tx.open_folder(options, |s, result, _| finish_picker(s, result));
+    }
+}
+
 pub(super) fn launch(desktop: &str, folder: Option<&str>) -> io::Result<Command> {
     let file = desktop_file(desktop)
         .ok_or_else(|| io::Error::other("Application is no longer installed"))?;
@@ -75,6 +132,26 @@ pub(super) fn launch(desktop: &str, folder: Option<&str>) -> io::Result<Command>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn picker_only_updates_the_folder_draft_on_selection() {
+        let mut s = Launcher {
+            picking_folder: true,
+            folder_input: Some(rune::TextEdit::new("/original draft")),
+            ..Default::default()
+        };
+        finish_picker(&mut s, Ok(None));
+        assert!(!s.picking_folder);
+        assert_eq!(s.folder_input.as_ref().unwrap().text, "/original draft");
+        finish_picker(
+            &mut s,
+            Err(rune::FileDialogError("portal unavailable".into())),
+        );
+        assert!(s.message.contains("portal unavailable"));
+        assert_eq!(s.folder_input.as_ref().unwrap().text, "/original draft");
+        finish_picker(&mut s, Ok(Some("/chosen & selected".into())));
+        assert_eq!(s.folder_input.unwrap().text, "/chosen & selected");
+    }
+
     #[test]
     fn validates_directory_without_evaluating_shell_syntax() {
         let temp = tempfile::tempdir().unwrap();
