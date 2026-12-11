@@ -1,6 +1,6 @@
 //! Local JSON-lines service. Each transport has one owner and its own I/O thread.
 use periphon::{
-    devices::input_worker,
+    devices::{input_worker, presence::Reading},
     linux::{
         headset::{self, Headset},
         preferences,
@@ -16,6 +16,7 @@ use std::{
 fn bose(rx: mpsc::Receiver<Value>) {
     let mut headset = Headset::default();
     let mut last = Value::Null;
+    let mut reading = Reading::default();
     let mut deadline = Instant::now();
     let mut next_retry = Instant::now();
     loop {
@@ -40,9 +41,14 @@ fn bose(rx: mpsc::Receiver<Value>) {
             }
             next_retry = Instant::now() + Duration::from_secs(60);
         }
-        if state != last || req.is_some() {
+        // Reconnect logic above must always see the actual Bluetooth scan.
+        let disconnect = state["reconnectPaused"] == true
+            || (req.as_ref().is_some_and(|q| q["action"] == "disconnect")
+                && matches!(result, Some(Ok(_))));
+        let state = reading.headset(state, disconnect);
+        if state != &last || req.is_some() {
             println!("{}", json!({"event":"state","state":state}));
-            last = state;
+            last = state.clone();
         }
         if let (Some(q), Some(result)) = (req, result) {
             println!(

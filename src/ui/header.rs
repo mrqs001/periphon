@@ -23,7 +23,11 @@ pub(super) fn devices(s: &State) -> Vec<Device<'_>> {
             id: DeviceId::Bose,
             name: "QuietComfort Ultra",
             symbol: &HEADPHONES,
-            transport: "Bluetooth",
+            transport: if s.headset.stale {
+                "Waiting…"
+            } else {
+                "Bluetooth"
+            },
             battery: s
                 .headset
                 .battery
@@ -40,7 +44,11 @@ pub(super) fn devices(s: &State) -> Vec<Device<'_>> {
                 id: DeviceId::Peripheral(p.id.clone()),
                 name: &p.name,
                 symbol: icons::glyph(&p.kind),
-                transport: p.transport.as_deref().unwrap_or("Connected"),
+                transport: if p.stale {
+                    "Waiting…"
+                } else {
+                    p.transport.as_deref().unwrap_or("Connected")
+                },
                 battery: p.battery.map(u64::from),
                 selected: matches!(active, Some(DeviceRef::Peripheral(d)) if d.id == p.id),
             }),

@@ -140,8 +140,33 @@ impl State {
             let _ = bridge.send(Action::RingHover(device), 0);
         }
     }
+    pub(crate) fn waiting(&self) -> bool {
+        match self.active() {
+            Some(DeviceRef::Bose) => self.headset.stale,
+            Some(DeviceRef::Peripheral(p)) => p.stale,
+            None => false,
+        }
+    }
+
     pub(crate) fn act(&mut self, action: Action) {
         if self.pending.is_some() || self.preview {
+            return;
+        }
+        // The popup and main window can have different selections. Check
+        // the action's actual destination, not the current tab.
+        let unavailable = match &action {
+            Action::SetPeripheral { device, .. } => !self
+                .peripherals
+                .iter()
+                .any(|p| &p.id == device && p.connected && !p.stale),
+            Action::Refresh
+            | Action::RefreshPeripherals
+            | Action::Connect
+            | Action::ConnectPeripheral(_)
+            | Action::RingHover(_) => false,
+            _ => self.headset.stale,
+        };
+        if unavailable {
             return;
         }
         if let Some(send) = &self.forward {
@@ -281,6 +306,9 @@ impl State {
             }
             Message::Reply { .. } | Message::Observation(Observation::Unknown) => return false,
         }
+        if self.waiting() {
+            self.slider = None;
+        }
         if self.active_id() != before
             || (self.page == Page::Actions
                 && !matches!(self.active(), Some(DeviceRef::Peripheral(p)) if p.has_actions()))
@@ -344,5 +372,30 @@ mod tests {
         assert!(matches!(state.active(), Some(DeviceRef::Peripheral(_))));
         assert!(state.page == Page::Listen);
         assert!(state.expanded.is_none() && state.slider.is_none());
+    }
+
+    #[test]
+    fn waiting_preserves_selection_and_prevents_writes_until_a_fresh_scan() {
+        let mut s = State::default();
+        let scan = |stale: bool| {
+            serde_json::from_value(json!({"event":"peripherals","devices":[
+                {"id":"mouse","name":"Mouse","kind":"mouse","connected":true},
+                {"id":"keys","name":"Keys","kind":"keyboard","connected":true,"stale":stale}
+            ]}))
+            .unwrap()
+        };
+        s.apply(scan(false));
+        let target = DeviceId::Peripheral("keys".into());
+        s.select(target.clone());
+        s.page = Page::Device;
+        s.forward = Some(Box::new(|_| {}));
+        s.apply(scan(true));
+        assert!(s.waiting() && s.page == Page::Device && s.active_id() == Some(target.clone()));
+        s.act(target.set("timeout", json!(30)));
+        assert!(s.pending.is_none());
+        s.apply(scan(false));
+        assert!(!s.waiting() && s.page == Page::Device);
+        s.act(target.set("timeout", json!(30)));
+        assert!(s.pending.is_some());
     }
 }

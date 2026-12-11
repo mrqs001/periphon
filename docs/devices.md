@@ -17,6 +17,8 @@ Add `src/devices/<family>/provider.rs` and export `pub fn create() -> Box<dyn Pr
 
 Periphon assigns each provider its own polling thread and namespaces its IDs. Receiver slots and transient OS node numbers can change. Prefer an identity reported by the hardware. A provider owns its listeners and releases any temporary device settings when it stops. [Provider contract](../src/devices/mod.rs) · [Logitech provider](../src/devices/logitech/provider.rs)
 
+Periphon hides a device after three consecutive misses in its own provider’s scans. A successful reading resets the count. During the first two misses the UI keeps the last readings visible and pauses writes. Report only devices that responded to the current scan. The worker handles the grace period.
+
 The shared UI renders toggle, choice and stepped range controls. For example, a device can report this control on a fresh read.
 
 ```json

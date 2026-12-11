@@ -1,6 +1,7 @@
 //! Device registration, control validation and provider interfaces.
 pub mod haptics;
 pub mod input_worker;
+pub mod presence;
 use serde_json::Value;
 use std::io;
 pub mod bose_qc_ultra_2;

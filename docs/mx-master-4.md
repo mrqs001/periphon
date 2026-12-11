@@ -6,7 +6,7 @@
 | MagSpeed wheel and SmartShift | Read and change wheel mode, adaptive sensitivity, ratchet force, high-resolution scrolling and scroll direction. |
 | Horizontal thumb wheel | Horizontal input works through Linux. Periphon can reverse its direction. |
 | Eight buttons and Haptic Sense Panel | The primary clicks keep their desktop functions. Periphon offers firmware-supported auxiliary button assignments and listens for the thumb panel while running. |
-| Actions Ring | Up to eight actions surround the pointer. Tap the thumb panel and click an icon, or hold the panel, hover an icon and release. The center menu configures app launches, keyboard shortcuts and region captures. |
+| Actions Ring | Up to eight actions surround the pointer. Tap the thumb panel and click an icon, or hold the panel, hover an icon and release. Hover to see the action name and shortcut in the center. Click **Edit ring** in the center to configure app launches, keyboard shortcuts and region captures. |
 | Haptic feedback | Entering a new action bubble plays one pulse. Choose the waveform or turn feedback off. Periphon stores the choice on this computer and sends the selected pattern to the mouse. |
 | Bluetooth LE, Logi Bolt and Easy-Switch | Linux handles Bluetooth pairing. Periphon detects responding devices after a host switch. The hardware button supports up to three paired hosts. Periphon’s ring and haptic feedback were tested on Bolt, and DPI write and readback were tested over direct Bluetooth. |
 | Power and physical design | Battery reporting, USB-C charging, quiet clicks and tracking on glass. Logitech rates battery life up to 70 days, depending on usage. |

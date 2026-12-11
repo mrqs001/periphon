@@ -121,10 +121,18 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         }
         (false, None) => unreachable!("empty device selection always opens the picker"),
     };
+    let waiting = !choosing && s.waiting();
+    let content = if waiting {
+        content.disabled(true).opacity(0.65)
+    } else {
+        content
+    };
     let status = if !s.headset_loaded && s.notice.is_some() {
         "Service offline"
     } else if s.pending.is_some() {
         "Waiting for confirmation…"
+    } else if waiting {
+        "Showing last readings"
     } else {
         status
     };
@@ -156,11 +164,11 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
             row()
                 .center_y()
                 .gap(7.0)
-                .child(el().size(6.0, 6.0).radius(3.0).fill(c(if connected {
-                    ACCENT
-                } else {
-                    MUTED
-                })))
+                .child(
+                    el().size(6.0, 6.0)
+                        .radius(3.0)
+                        .fill(c(if connected && !waiting { ACCENT } else { MUTED })),
+                )
                 .child(label(status, 11.5, 530.0, MUTED)),
         )
         .child(interactive(refresh_button, s.pending.is_none(), move |s| {

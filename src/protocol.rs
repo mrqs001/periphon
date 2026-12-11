@@ -9,6 +9,8 @@ pub struct BoseSnapshot {
     pub name: Option<String>,
     pub address: Option<String>,
     pub connected: bool,
+    #[serde(default)]
+    pub stale: bool,
     pub paired: bool,
     pub available: bool,
     pub bluetooth_error: Option<String>,
@@ -30,6 +32,8 @@ pub struct Peripheral {
     pub name: String,
     pub kind: String,
     pub connected: bool,
+    #[serde(default)]
+    pub stale: bool,
     pub battery: Option<u8>,
     pub transport: Option<String>,
     #[serde(default, rename = "canConnect")]

@@ -87,7 +87,13 @@ pub(super) fn details(p: &Peripheral) -> El {
         .child(detail("Device name", &p.name))
         .child(detail(
             "Status",
-            if p.connected { "Connected" } else { "Offline" },
+            if p.stale {
+                "Waiting for device"
+            } else if p.connected {
+                "Connected"
+            } else {
+                "Offline"
+            },
         ));
     if let Some(transport) = &p.transport {
         pane = pane.child(detail("Connection", transport));

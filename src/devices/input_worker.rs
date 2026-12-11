@@ -1,5 +1,5 @@
 //! Poll each transport independently. One slow device family cannot stall another.
-use super::{PROVIDERS, Provider};
+use super::{PROVIDERS, Provider, presence::Devices};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -54,18 +54,18 @@ fn collect(family: &str, p: &mut dyn Provider, listen: bool) -> io::Result<Vec<V
     }
     Ok(devices)
 }
-fn snapshot(snap: &BTreeMap<&str, Vec<Value>>, errors: &BTreeMap<&str, String>) -> Value {
+fn snapshot(snap: &BTreeMap<&str, Devices>, errors: &BTreeMap<&str, String>) -> Value {
     let error =
         (!errors.is_empty()).then(|| errors.values().cloned().collect::<Vec<_>>().join(" · "));
-    json!({"event":"peripherals","devices":snap.values().flatten().collect::<Vec<_>>(),"error":error})
+    json!({"event":"peripherals","devices":snap.values().flat_map(Devices::rows).collect::<Vec<_>>(),"error":error})
 }
 pub fn inspect() -> io::Result<Value> {
-    let mut snap = BTreeMap::new();
+    let mut snap = BTreeMap::<_, Devices>::new();
     let mut errors = BTreeMap::new();
     for &(name, make) in PROVIDERS {
         match collect(name, make().as_mut(), false) {
             Ok(v) => {
-                snap.insert(name, v);
+                snap.entry(name).or_default().scan(v);
             }
             Err(e) => {
                 errors.insert(name, e.to_string());
@@ -132,7 +132,7 @@ fn run(rx: Receiver<Event>, out: Sender<Event>) {
     }
     drop(out);
     let mut pending = HashMap::new();
-    let mut states = BTreeMap::new();
+    let mut states = BTreeMap::<_, Devices>::new();
     let mut errors = BTreeMap::new();
     let mut last = Value::Null;
     while let Ok(event) = rx.recv() {
@@ -164,11 +164,11 @@ fn run(rx: Receiver<Event>, out: Sender<Event>) {
             Event::Report(r) => {
                 match r.devices {
                     Ok(rows) => {
-                        states.insert(r.family, rows);
+                        states.entry(r.family).or_default().scan(rows);
                         errors.remove(r.family);
                     }
                     Err(e) => {
-                        states.remove(r.family);
+                        states.entry(r.family).or_default().scan(Vec::new());
                         errors.insert(r.family, e.to_string());
                     }
                 }

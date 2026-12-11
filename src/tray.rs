@@ -54,7 +54,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
                 {
                     parts.push(format!("{level}%"));
                 }
-                if let Some(mode) = s
+                if s.headset.stale {
+                    parts.push("Waiting…".into());
+                } else if let Some(mode) = s
                     .headset
                     .vendor
                     .controls
@@ -70,9 +72,12 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
                 lines.push(parts.join(" · "));
             }
             for p in &s.peripherals {
-                let status = p
-                    .battery
-                    .map_or_else(|| "Connected".into(), |v| format!("{v}%"));
+                let status = if p.stale {
+                    "Waiting…".into()
+                } else {
+                    p.battery
+                        .map_or_else(|| "Connected".into(), |v| format!("{v}%"))
+                };
                 lines.push(format!("{} · {status}", p.name));
             }
             if lines.len() == 1 {
@@ -194,7 +199,7 @@ fn register(app: &App<State>, popup: rune::OverlayHandle<State>) -> Result<Tray,
             crate::ring::open(
                 s.peripherals
                     .iter()
-                    .find(|p| p.info["Actions Ring"] == "Ready")
+                    .find(|p| !p.stale && p.info["Actions Ring"] == "Ready")
                     .map(|p| p.id.clone()),
                 false,
             )
