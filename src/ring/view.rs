@@ -72,7 +72,7 @@ pub(super) fn view(s: &Launcher, _: &mut Cx<Launcher>) -> El {
                     if hot { 1.75 } else { 1.0 },
                     color(if hot { "#E0BEFF" } else { "#706979" }),
                 )
-                .child(glyphs::action(e, hot))
+                .child(glyphs::action(e, hot, 23.))
                 .on_hover_change(move |s: &mut Launcher, on, _| hover(s, i, on))
                 .on_press_tx(move |s: &mut Launcher, tx| select(s, i, tx)),
         );

@@ -2,12 +2,12 @@
 
 use rune::{Color, El, TextStyle, el, text};
 
-pub(super) const SURFACE: &str = "#111018";
-pub(super) const INK: &str = "#EFEAF6";
+pub(super) const SURFACE: &str = "#100F16";
+pub(super) const INK: &str = "#F3F0FB";
 pub(super) const MUTED: &str = "#B0A8BF";
-pub(super) const LINE: &str = "#34303F";
-pub(super) const ACCENT: &str = "#BD9AF5";
-pub(super) const WASH: &str = "#32253F";
+pub(super) const LINE: &str = "#2B2836";
+pub(super) const ACCENT: &str = "#C29AFF";
+pub(super) const WASH: &str = "#35254C";
 
 pub(super) fn c(value: &str) -> Color {
     rune::color::hex(value).expect("palette colour")
@@ -19,8 +19,8 @@ pub(super) fn label(value: impl Into<String>, size: f32, weight: f32, color: &st
 }
 pub(super) fn caption(value: impl Into<String>) -> El {
     text(value)
-        .font(TextStyle::new(10.5, 600.0).mono().tracking(1.05))
-        .color(c(MUTED))
+        .font(TextStyle::new(11.0, 620.0).mono().tracking(1.05))
+        .color(c(ACCENT))
 }
 pub(super) fn rule() -> El {
     el().w_full().h(1.0).fill(c(LINE))

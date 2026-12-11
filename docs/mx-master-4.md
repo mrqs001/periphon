@@ -16,7 +16,7 @@ Logitech documents the sensor, wheels, buttons and connectivity in its [specific
 
 ## Configure the Actions Ring
 
-Open **Configure Actions Ring** in the mouse controls or click the center of the ring. In **Profile**, choose **Default ring** to use it in every application, including after a restart. Choose **Follow active app** to resume automatic switching. You can edit a saved app profile in either mode. An app starts with the default actions. Its first edit saves a separate ring. **Remove app override** deletes the selected app’s custom ring.
+Choose **MX Master 4 → Actions → Edit ring** or click the center of the ring. The **Actions** tab also contains hover feedback and button assignments. In **Profile**, choose **Default ring** to use it in every application, including after a restart. Choose **Follow active app** to resume automatic switching. You can edit a saved app profile in either mode. An app starts with the default actions. Its first edit saves a separate ring. **Remove app override** deletes the selected app’s custom ring.
 
 Select an existing action or **+ Add action**. Choose an application, **Capture a region**, or **Keyboard shortcut**. For a shortcut, press the combination you want, such as **Ctrl+Shift+T**, then choose **Save shortcut**. You can give it a label, record it again, or press **Esc** while recording to keep the previous combination. The shortcut can include Ctrl, Shift, Alt or Super and one letter, digit, punctuation mark, function key or navigation key.
 
@@ -26,7 +26,8 @@ On KDE Plasma, opening the ring captures the foreground window’s identity. Wit
 
 **Screenshot** opens Flameshot’s region picker after the ring disappears. If Flameshot is absent, Periphon looks for Spectacle, GNOME Screenshot or Xfce Screenshooter. Existing rings keep their apps and order when upgraded, and the original Screenshot entry becomes a region capture.
 
+<img src="images/mouse-actions.png" alt="Mouse actions, feedback and button assignments" width="270">
 <img src="images/actions-ring.png" alt="Periphon Actions Ring with four configurable applications" width="270">
-<img src="images/action-profiles.png" alt="Example Editor profile with a Find keyboard shortcut" width="270">
+<img src="images/action-profiles.png" alt="Default ring editor with folder controls" width="270">
 
 Logitech describes feedback on navigation and on activation in its [haptic feedback guide](https://hub.sync.logitech.com/mx-master-4/post/haptic-feedback-guide-fgAEJmLZXL9iQXK). Periphon uses one software pulse on hover.

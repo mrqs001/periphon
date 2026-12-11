@@ -44,7 +44,7 @@ pub fn read(d: &mut Endpoint) -> Vec<Value> {
             .map(|(v, n, _, _)| json!({"value":v,"label":n}))
             .collect::<Vec<_>>();
         if options.len() > 1 && options.iter().any(|o| o["value"] == current) {
-            out.push(json!({"id":format!("button-{cid}"),"group":"Button actions","label":label,"type":"choice","value":current,"options":options}));
+            out.push(json!({"id":format!("button-{cid}"),"group":"Button actions","label":label,"type":"choice","page":"actions","value":current,"options":options}));
         }
     }
     out

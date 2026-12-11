@@ -66,6 +66,7 @@ pub struct Control {
     pub id: String,
     pub label: String,
     pub group: String,
+    pub page: Option<String>,
     #[serde(rename = "type")]
     pub kind: String,
     pub value: Value,
@@ -83,7 +84,17 @@ pub struct Choice {
     pub value: Value,
 }
 
+impl Peripheral {
+    pub fn has_actions(&self) -> bool {
+        self.info.get("Actions Ring").is_some() || self.controls.iter().any(Control::is_action)
+    }
+}
+
 impl Control {
+    pub fn is_action(&self) -> bool {
+        self.page.as_deref() == Some("actions")
+    }
+
     pub fn displayed(&self) -> String {
         self.options
             .iter()

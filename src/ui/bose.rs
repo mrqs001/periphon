@@ -16,7 +16,7 @@ fn mode_panel(s: &State, control: &Control) -> El {
     if control.value == 255 {
         heading = heading.child(label("Adjusted settings", 12.0, 540.0, ACCENT));
     }
-    let mut pane = col().gap(10.0).py(7.0).child(heading);
+    let mut pane = col().gap(8.0).py(3.0).child(heading);
     for (n, choices) in control.options.chunks(4).enumerate() {
         let mut line = row().key(format!("mode-row-{n}")).w_full().gap(6.0);
         for opt in choices {
@@ -36,10 +36,10 @@ fn mode_panel(s: &State, control: &Control) -> El {
                 .checked(selected)
                 .grow(1.0)
                 .min_w(0.0)
-                .h(61.0)
+                .h(58.0)
                 .center()
                 .gap(4.0)
-                .radius(5.0)
+                .radius(8.0)
                 .fill(c(if selected { "#3C2D50" } else { "#201D28" }))
                 .border(1.0, c(if selected { "#9371BA" } else { LINE }))
                 .child(icon(symbol, 21.0).color(c(ink)))
@@ -122,11 +122,8 @@ pub(super) fn listen(s: &State) -> El {
         }
         page = page.child(options);
     }
-    let mut audio = col()
-        .key("audio-section")
-        .gap(4.0)
-        .py(9.0)
-        .child(caption("OUTPUT"));
+    let mut audio = col().key("audio-section").gap(3.);
+    let mut tools = row().w_full().center_y().justify_between();
     if d.audio.available && d.connected {
         if let Some(v) = d.audio.volume {
             audio = audio.child(value_slider(
@@ -144,11 +141,11 @@ pub(super) fn listen(s: &State) -> El {
             ));
         }
         if let Some(mute) = d.audio.muted {
-            audio = audio.child(rule()).child(
+            tools = tools.child(
                 row()
-                    .min_h(36.0)
+                    .gap(10.)
                     .center_y()
-                    .justify_between()
+                    .min_h(34.)
                     .child(label("Mute output", 13.5, 520.0, INK))
                     .child(toggle(
                         s,
@@ -168,39 +165,42 @@ pub(super) fn listen(s: &State) -> El {
             .unwrap_or("Headphone audio output is unavailable.");
         audio = audio.child(note(msg));
     }
-    if let Some(addr) = d
+    let output = d
         .address
         .as_ref()
-        .filter(|_| d.connected && d.audio.available)
-    {
-        audio = audio.child(row().child(button(
+        .filter(|_| d.connected && d.audio.available);
+    if let Some(addr) = output {
+        tools = tools.child(button(
             "scan-playback",
             "Check quiet playback",
             s.pending.is_none(),
             Action::ScanPlayback(addr.clone()),
-        )));
-        if let Some(streams) = &s.playback {
-            if streams.is_empty() {
-                audio = audio.child(note("No reduced stream gain found on this output."));
-            }
-            for stream in streams {
-                if let (Some(serial), Some(name), Some(gain)) = (
-                    stream["serial"].as_u64(),
-                    stream["name"].as_str(),
-                    stream["gain"].as_f64(),
-                ) {
-                    audio = audio
-                        .child(note(format!(
-                            "{name} · stream gain {:.2}%. Repair limits headphone volume to 20%.",
-                            gain * 100.0
-                        )))
-                        .child(row().child(button(
-                            &format!("repair-{serial}"),
-                            &format!("Repair {name}"),
-                            s.pending.is_none(),
-                            Action::RepairPlayback(addr.clone(), serial),
-                        )));
-                }
+        ));
+    }
+    audio = audio.child(tools);
+    if let Some(addr) = output
+        && let Some(streams) = &s.playback
+    {
+        if streams.is_empty() {
+            audio = audio.child(note("No reduced stream gain found on this output."));
+        }
+        for stream in streams {
+            if let (Some(serial), Some(name), Some(gain)) = (
+                stream["serial"].as_u64(),
+                stream["name"].as_str(),
+                stream["gain"].as_f64(),
+            ) {
+                audio = audio
+                    .child(note(format!(
+                        "{name} · stream gain {:.2}%. Repair limits headphone volume to 20%.",
+                        gain * 100.0
+                    )))
+                    .child(row().child(button(
+                        &format!("repair-{serial}"),
+                        &format!("Repair {name}"),
+                        s.pending.is_none(),
+                        Action::RepairPlayback(addr.clone(), serial),
+                    )));
             }
         }
     }
@@ -407,7 +407,14 @@ pub(super) fn settings(s: &State) -> El {
     if let Some(editor) = custom_modes(s) {
         pane = pane.child(editor).child(rule());
     }
-    pane = pane.child(group);
+    if s.headset
+        .vendor
+        .controls
+        .iter()
+        .any(|ctl| ctl.group != "Listening" && !ctl.id.starts_with("favorite_"))
+    {
+        pane = pane.child(group);
+    }
     if has_favorites {
         pane = pane.child(favorites);
     }
@@ -453,10 +460,7 @@ pub(super) fn device(s: &State) -> El {
             rows = rows.child(detail(title, value));
         }
     }
-    pane = pane
-        .child(rows)
-        .child(caption("RECONNECTION"))
-        .child(automatic(s));
+    pane = pane.child(rows);
     if d.vendor.error.is_some()
         && let Some(status) = vendor_status(s)
     {

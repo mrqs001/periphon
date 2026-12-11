@@ -119,6 +119,23 @@ pub(super) fn value_slider(
         let steps = ((value - f64::from(min)) / f64::from(step)).round();
         (f64::from(min) + steps * f64::from(step)).clamp(f64::from(min), f64::from(max)) as i32
     };
+    let nudge = |direction: &str, symbol: &str, delta: i32| {
+        let value = snap(f64::from(observed) + f64::from(delta) * f64::from(step));
+        let write = write.clone();
+        let node = row()
+            .key(format!("{key}-{direction}"))
+            .role("button")
+            .label(format!("{direction} {name}"))
+            .size(24., 24.)
+            .radius(6.)
+            .center()
+            .child(label(symbol, 17., 500., ACCENT));
+        interactive(node, s.pending.is_none() && value != observed, move |s| {
+            s.act(write(value))
+        })
+    };
+    let minus = nudge("Decrease", "−", -1);
+    let plus = nudge("Increase", "+", 1);
     let for_step = write.clone();
     let for_access = write.clone();
     let drag_id = key.to_string();
@@ -129,17 +146,18 @@ pub(super) fn value_slider(
         .range_value(current.into(), min.into(), max.into())
         .range_step(step.into())
         .focusable(true)
-        .w_full()
-        .h(22.0)
+        .grow(1.)
+        .min_w(0.)
+        .h(24.0)
         .px(6.5)
         .center_y()
         .cursor(Cursor::Pointer)
         .child(
-            row().w_full().h(6.0).radius(3.0).fill(c("#36303F")).child(
-                el().w_frac(ratio).h(6.0).radius(3.0).fill(c(ACCENT)).child(
+            row().w_full().h(4.0).radius(2.0).fill(c("#36303F")).child(
+                el().w_frac(ratio).h(4.0).radius(2.0).fill(c(ACCENT)).child(
                     el().size(13.0, 13.0)
                         .radius(7.0)
-                        .pin(None, Some(-3.5), Some(-6.5), None)
+                        .pin(None, Some(-4.5), Some(-6.5), None)
                         .fill(c("#E6CEFF"))
                         .border(1.5, c("#8968A9")),
                 ),
@@ -169,15 +187,23 @@ pub(super) fn value_slider(
     col()
         .key(format!("{key}-row"))
         .w_full()
-        .py(5.0)
+        .py(3.0)
         .child(
             row()
                 .center_y()
                 .justify_between()
-                .child(label(name, 13.5, 540.0, INK))
+                .gap(6.)
+                .child(label(name, 13.5, 540.0, INK).shrink().min_w(0.).wrap())
                 .child(label(displayed, 12.0, 600.0, ACCENT)),
         )
-        .child(track)
+        .child(
+            row()
+                .center_y()
+                .w_full()
+                .child(minus)
+                .child(track)
+                .child(plus),
+        )
 }
 
 pub(super) fn control(s: &State, ctl: &Control, target: &DeviceId) -> El {
@@ -189,7 +215,7 @@ pub(super) fn control(s: &State, ctl: &Control, target: &DeviceId) -> El {
         .wrap();
     let line = row()
         .w_full()
-        .min_h(40.0)
+        .min_h(38.0)
         .gap(12.0)
         .center_y()
         .justify_between()
@@ -225,6 +251,48 @@ pub(super) fn control(s: &State, ctl: &Control, target: &DeviceId) -> El {
                 ));
             }
         }
+        "choice"
+            if ctl.options.len() == 2
+                && ctl.options.iter().all(|o| o.label.chars().count() <= 10) =>
+        {
+            let mut segment = row()
+                .role("radiogroup")
+                .label(&ctl.label)
+                .gap(2.)
+                .padding(2.)
+                .radius(7.)
+                .fill(c("#211E2B"));
+            for opt in &ctl.options {
+                let set = target.set(&id, opt.value.clone());
+                let selected = ctl.value == opt.value;
+                let node = row()
+                    .key(format!("option-{id}-{}", opt.value))
+                    .role("radio")
+                    .checked(selected)
+                    .label(&opt.label)
+                    .center()
+                    .h(25.)
+                    .px(10.)
+                    .radius(5.)
+                    .fill(if selected {
+                        c("#493464")
+                    } else {
+                        Color::TRANSPARENT
+                    })
+                    .child(label(
+                        &opt.label,
+                        12.,
+                        570.,
+                        if selected { INK } else { MUTED },
+                    ));
+                segment = segment.child(interactive(node, s.pending.is_none(), move |s| {
+                    if !selected {
+                        s.act(set.clone())
+                    }
+                }));
+            }
+            block = block.child(line.child(segment));
+        }
         "choice" => {
             let open = s.expanded.as_deref() == Some(&id);
             let selector = line
@@ -236,7 +304,14 @@ pub(super) fn control(s: &State, ctl: &Control, target: &DeviceId) -> El {
                     row()
                         .center_y()
                         .gap(6.0)
-                        .child(label(ctl.displayed(), 12.5, 560.0, ACCENT).truncate())
+                        .shrink()
+                        .min_w(0.)
+                        .child(
+                            label(ctl.displayed(), 12.5, 560.0, ACCENT)
+                                .shrink()
+                                .min_w(0.)
+                                .truncate(),
+                        )
                         .child(icon(&CHEVRON, 13.0).color(c(ACCENT))),
                 );
             let key = id.clone();
@@ -268,7 +343,9 @@ pub(super) fn control(s: &State, ctl: &Control, target: &DeviceId) -> El {
                         ))
                         .child(label(&opt.label, 12.5, 520.0, INK));
                     let set = target.set(&id, opt.value.clone());
-                    options = options.child(interactive(choice, true, move |s| s.act(set.clone())));
+                    options = options.child(interactive(choice, s.pending.is_none(), move |s| {
+                        s.act(set.clone())
+                    }));
                 }
                 block = block.child(options);
             }

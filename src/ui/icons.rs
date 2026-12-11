@@ -67,3 +67,19 @@ pub(super) fn glyph(kind: &str) -> &'static Icon {
         _ => &DEVICES,
     }
 }
+
+pub(super) const MARK: Icon = Icon {
+    name: "periphon-mark",
+    view: 32.,
+    body: r#"<path d="M7 28V4h12a9 9 0 0 1 0 18h-4" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="15.5" cy="13" r="2.6" fill="currentColor"/>"#,
+};
+pub(super) const RING: Icon = Icon {
+    name: "ring",
+    view: 24.,
+    body: r#"<g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><g fill="currentColor"><circle cx="12" cy="4" r="1.7"/><circle cx="12" cy="20" r="1.7"/><circle cx="4" cy="12" r="1.7"/><circle cx="20" cy="12" r="1.7"/></g></g>"#,
+};
+pub(super) const REFRESH: Icon = Icon {
+    name: "refresh-controls",
+    view: 24.,
+    body: r#"<path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M20 10a8 8 0 1 0-1 6M20 5v5h-5"/>"#,
+};

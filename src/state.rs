@@ -11,6 +11,7 @@ use std::sync::mpsc::TryRecvError;
 pub(crate) enum Page {
     #[default]
     Listen,
+    Actions,
     Settings,
     Device,
 }
@@ -102,14 +103,25 @@ impl State {
         None
     }
 
-    pub(crate) fn select(&mut self, id: DeviceId) {
-        self.selected = Some(id);
-        self.choosing = false;
+    fn active_id(&self) -> Option<DeviceId> {
+        self.active().map(|d| match d {
+            DeviceRef::Bose => DeviceId::Bose,
+            DeviceRef::Peripheral(p) => DeviceId::Peripheral(p.id.clone()),
+        })
+    }
+
+    fn reset_controls(&mut self) {
         self.page = Page::Listen;
         self.expanded = None;
         self.slider = None;
-        self.notice = None;
         self.draft_name = Default::default();
+    }
+
+    pub(crate) fn select(&mut self, id: DeviceId) {
+        self.selected = Some(id);
+        self.choosing = false;
+        self.reset_controls();
+        self.notice = None;
     }
 
     fn launch(&mut self) {
@@ -134,6 +146,8 @@ impl State {
         }
         if let Some(send) = &self.forward {
             self.pending = Some(0);
+            self.expanded = None;
+            self.notice = None;
             send(action);
             return;
         }
@@ -162,7 +176,7 @@ impl State {
         self.peripherals_loaded = false;
         self.peripheral_error = None;
         self.headset_loaded = false;
-        self.slider = None;
+        self.reset_controls();
         self.pending = None;
         self.notice = Some(reason);
     }
@@ -220,17 +234,16 @@ pub(crate) fn poll(s: &mut State, _: f64, _: &mut Tx) -> bool {
 
 impl State {
     pub(crate) fn apply(&mut self, message: Message) -> bool {
+        let before = self.active_id();
         match message {
             Message::Observation(Observation::Headset { state }) => {
-                if !state.connected && matches!(self.active(), Some(DeviceRef::Bose)) {
-                    self.slider = None;
-                    self.expanded = None;
-                }
                 if !state.connected || self.headset.address != state.address {
                     self.playback = None;
+                    if matches!(before, Some(DeviceId::Bose)) {
+                        self.reset_controls();
+                    }
                     if self.selected == Some(DeviceId::Bose) {
                         self.selected = None;
-                        self.page = Page::Listen;
                     }
                 }
                 self.headset = *state;
@@ -242,8 +255,6 @@ impl State {
                     && !devices.iter().any(|d| d.id == *id)
                 {
                     self.selected = None;
-                    self.slider = None;
-                    self.expanded = None;
                 }
                 self.peripherals = devices;
                 self.peripheral_error = error;
@@ -260,6 +271,8 @@ impl State {
                 } else {
                     crate::ring::release(&device)
                 }
+                // The ring owns its own surface. No device controls changed.
+                return false;
             }
             Message::Reply { id, ok, error } if Some(id) == self.pending => {
                 self.pending = None;
@@ -267,6 +280,12 @@ impl State {
                     .then(|| error.unwrap_or_else(|| "The device declined the change.".into()));
             }
             Message::Reply { .. } | Message::Observation(Observation::Unknown) => return false,
+        }
+        if self.active_id() != before
+            || (self.page == Page::Actions
+                && !matches!(self.active(), Some(DeviceRef::Peripheral(p)) if p.has_actions()))
+        {
+            self.reset_controls();
         }
         true
     }
@@ -306,5 +325,24 @@ mod tests {
             }
             _ => panic!("input setting was routed to a different provider"),
         }
+    }
+
+    #[test]
+    fn implicit_disconnect_resets_controls_before_showing_another_device() {
+        let mut state = State::default();
+        state.headset.connected = true;
+        state.peripherals = serde_json::from_value(json!([
+            {"id":"mouse","name":"Mouse","kind":"mouse","connected":true}
+        ]))
+        .unwrap();
+        state.page = Page::Settings;
+        state.expanded = Some("mode".into());
+        state.slider = Some(("level".into(), 3));
+        state.apply(Message::Observation(Observation::Headset {
+            state: Box::default(),
+        }));
+        assert!(matches!(state.active(), Some(DeviceRef::Peripheral(_))));
+        assert!(state.page == Page::Listen);
+        assert!(state.expanded.is_none() && state.slider.is_none());
     }
 }

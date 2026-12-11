@@ -46,40 +46,33 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
             let mut lines = vec!["Periphon".to_string()];
             if s.knows_headset() {
                 let mut parts = vec!["QuietComfort Ultra".to_string()];
-                if s.headset.connected {
-                    if let Some(level) = s
-                        .headset
-                        .battery
-                        .map(u64::from)
-                        .or_else(|| s.headset.vendor.info["battery"].as_u64())
-                    {
-                        parts.push(format!("{level}%"));
-                    }
-                    if let Some(mode) = s
-                        .headset
-                        .vendor
-                        .controls
-                        .iter()
-                        .find(|c| c.id == "mode")
-                        .and_then(|c| c.options.iter().find(|o| o.value == c.value))
-                    {
-                        parts.push(mode.label.clone());
-                    }
-                    if parts.len() == 1 {
-                        parts.push("Connected".into());
-                    }
-                } else {
-                    parts.push("Offline".into());
+                if let Some(level) = s
+                    .headset
+                    .battery
+                    .map(u64::from)
+                    .or_else(|| s.headset.vendor.info["battery"].as_u64())
+                {
+                    parts.push(format!("{level}%"));
+                }
+                if let Some(mode) = s
+                    .headset
+                    .vendor
+                    .controls
+                    .iter()
+                    .find(|c| c.id == "mode")
+                    .and_then(|c| c.options.iter().find(|o| o.value == c.value))
+                {
+                    parts.push(mode.label.clone());
+                }
+                if parts.len() == 1 {
+                    parts.push("Connected".into());
                 }
                 lines.push(parts.join(" · "));
             }
             for p in &s.peripherals {
-                let status = if !p.connected {
-                    "Offline".into()
-                } else {
-                    p.battery
-                        .map_or_else(|| "Connected".into(), |v| format!("{v}%"))
-                };
+                let status = p
+                    .battery
+                    .map_or_else(|| "Connected".into(), |v| format!("{v}%"));
                 lines.push(format!("{} · {status}", p.name));
             }
             if lines.len() == 1 {

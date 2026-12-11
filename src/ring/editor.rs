@@ -1,3 +1,4 @@
+mod slots;
 use super::{
     Action, Entry, Launcher, color,
     config::{ProfileMode, Profiles, app_id, roots},
@@ -9,6 +10,7 @@ pub(super) fn begin(s: &mut Launcher) {
     s.hovered = None;
     s.editing = true;
     s.slot = None;
+    s.removing = None;
     s.search = Default::default();
     s.apps = installed();
     s.message.clear();
@@ -58,6 +60,7 @@ fn button(label: &str) -> El {
         .px(8.)
         .center_y()
         .radius(5.)
+        .cursor(rune::Cursor::Pointer)
         .hover(color("#392A46"))
         .child(
             text(label)
@@ -73,6 +76,7 @@ fn profile(s: &mut Launcher, id: Option<String>) {
     s.entries = s.profiles.entries(id.as_deref()).to_vec();
     s.profile = id;
     s.slot = None;
+    s.removing = None;
     s.choose_profile = false;
     s.shortcut_form = false;
     s.folder_input = None;
@@ -115,6 +119,7 @@ fn assign(s: &mut Launcher, entry: Entry) {
     save(s, Some(entries));
 }
 fn edit_slot(s: &mut Launcher, i: usize) {
+    s.removing = None;
     s.slot = Some(i);
     s.shortcut_form = false;
     s.folder_input = None;
@@ -161,15 +166,25 @@ fn field(
     hint: &'static str,
     edit: fn(&mut Launcher) -> &mut rune::TextEdit,
 ) -> El {
-    rune::text_input(value, TextStyle::new(13., 500.))
-        .single_line()
-        .key(id)
-        .label(hint)
-        .h(32.)
+    row()
         .w_full()
-        .color(color("#FFFFFF"))
-        .placeholder(hint, color("#B8A7C6"))
-        .on_edit(edit)
+        .h(36.)
+        .px(9.)
+        .center_y()
+        .radius(6.)
+        .fill(color("#110F17"))
+        .border(1., color("#494052"))
+        .child(
+            rune::text_input(value, TextStyle::new(13., 500.))
+                .single_line()
+                .key(id)
+                .label(hint)
+                .h(32.)
+                .w_full()
+                .color(color("#FFFFFF"))
+                .placeholder(hint, color("#B8A7C6"))
+                .on_edit(edit),
+        )
 }
 fn app_key(entry: &Entry) -> Option<String> {
     match &entry.action {
@@ -190,8 +205,8 @@ pub(super) fn view(s: &Launcher) -> El {
         .padding(14.)
         .gap(5.)
         .radius(12.)
-        .fill(color("#191420"))
-        .border(1., color("#614C70"));
+        .fill(color("#16131E"))
+        .border(1., color("#554367"));
     let mut items = col().w_full();
     let title = if s.folder_input.is_some() {
         "Starting folder"
@@ -247,7 +262,11 @@ pub(super) fn view(s: &Launcher) -> El {
                     .wrap()
                     .color(color("#B8A7C6")),
             )
-            .child(action("Save folder", save_folder));
+            .child(
+                action("Save folder", save_folder)
+                    .fill(color("#493464"))
+                    .center(),
+            );
     } else if s.shortcut_form {
         pane = pane
             .child(field(
@@ -257,25 +276,29 @@ pub(super) fn view(s: &Launcher) -> El {
                 |s| &mut s.caption,
             ))
             .child(super::recorder::view(s))
-            .child(action("Save shortcut", |s| {
-                let chord = s.chord.clone();
-                if let Err(e) = super::shortcut::keys(&chord) {
-                    s.message = e.to_string();
-                    return;
-                }
-                let name = s.caption.text.trim();
-                assign(
-                    s,
-                    Entry {
-                        label: if name.is_empty() {
-                            chord.clone()
-                        } else {
-                            name.into()
+            .child(
+                action("Save shortcut", |s| {
+                    let chord = s.chord.clone();
+                    if let Err(e) = super::shortcut::keys(&chord) {
+                        s.message = e.to_string();
+                        return;
+                    }
+                    let name = s.caption.text.trim();
+                    assign(
+                        s,
+                        Entry {
+                            label: if name.is_empty() {
+                                chord.clone()
+                            } else {
+                                name.into()
+                            },
+                            action: Action::Shortcut { chord },
                         },
-                        action: Action::Shortcut { chord },
-                    },
-                );
-            }));
+                    );
+                })
+                .fill(color("#493464"))
+                .center(),
+            );
     } else if s.choose_profile || s.slot.is_some() {
         if s.choose_profile {
             for (label, mode) in [
@@ -354,43 +377,16 @@ pub(super) fn view(s: &Launcher) -> El {
             .as_ref()
             .map(|id| profile_label(s, id))
             .unwrap_or_else(|| "Default ring".into());
-        pane = pane.child(action(&format!("Profile · {label}  ▾"), |s| {
-            s.choose_profile = true;
-            s.search = Default::default()
-        }));
-        for (i, e) in s.entries.iter().enumerate() {
-            let label = match &e.action {
-                Action::Shortcut { chord } if e.label != *chord => format!("{} · {chord}", e.label),
-                _ => e.label.clone(),
-            };
-            let mut line = row()
-                .w_full()
-                .center_y()
-                .justify_between()
-                .child(action(&label, move |s| edit_slot(s, i)));
-            if let Action::Application { desktop, .. } = &e.action
-                && super::folder::supported(desktop).is_some()
-            {
-                line = line.child(action("Folder…", move |s| edit_folder(s, i)));
-            }
-            if s.entries.len() > 1 {
-                line = line.child(action("Remove", move |s| {
-                    let mut entries = s.entries.clone();
-                    entries.remove(i);
-                    save(s, Some(entries))
-                }));
-            }
-            items = items.child(line);
-        }
-        if s.entries.len() < 8 {
-            items = items.child(action("+ Add action", |s| edit_slot(s, s.entries.len())))
-        }
-        if s.profile
-            .as_ref()
-            .is_some_and(|id| s.profiles.apps.contains_key(id))
-        {
-            items = items.child(action("Remove app override", |s| save(s, None)));
-        }
+        pane = pane.child(
+            action(&format!("Profile · {label}  ▾"), |s| {
+                s.removing = None;
+                s.choose_profile = true;
+                s.search = Default::default()
+            })
+            .fill(color("#302441"))
+            .w_full(),
+        );
+        items = slots::view(s);
     }
     pane = pane.child(
         col()

@@ -2,7 +2,7 @@
 
 Periphon is a modular peripheral manager for Linux. Switch between connected devices in one native window, adjust the settings each device reports, and check battery levels from the system tray.
 
-Click the tray icon for a compact device panel. Connected devices appear as they wake up. Device drivers and the [Rune](https://github.com/anomalyco/rune) interface are written in Rust. Contributors can add a model or a new protocol in its own directory. [Add a device](docs/devices.md) · [Browse drivers](src/devices/)
+Click a device icon in the tray panel to switch controls. The icons show current battery levels. Click **Periphon** for the full list of connected devices. Device drivers and the [Rune](https://github.com/anomalyco/rune) interface are written in Rust. Contributors can add a model or a new protocol in its own directory. [Add a device](docs/devices.md) · [Browse drivers](src/devices/)
 
 ## Supported devices
 

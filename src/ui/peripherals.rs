@@ -1,10 +1,10 @@
 //! Render any provider’s control descriptors and device details.
 
-use super::theme::{caption, note};
+use super::theme::{ACCENT, INK, WASH, c, caption, label, note};
 use super::widgets::{button, control, detail};
 use crate::protocol::{Action, Peripheral};
-use crate::state::{DeviceId, State};
-use rune::{El, col, row};
+use crate::state::{DeviceId, Page, State};
+use rune::{El, col, icon, row};
 
 pub(super) fn controls(s: &State, p: &Peripheral) -> El {
     let mut pane = col().gap(6.0).w_full();
@@ -23,45 +23,56 @@ pub(super) fn controls(s: &State, p: &Peripheral) -> El {
         }
         return pane;
     }
-    if p.controls.is_empty() && p.error.is_none() {
-        return pane.child(note(
-            "This device has not reported any adjustable settings.",
-        ));
-    }
-    if p.info.get("Actions Ring").is_some() {
+    let actions = s.page == Page::Actions;
+    if actions && p.info.get("Actions Ring").is_some() {
         let origin = p.id.clone();
-        pane = pane.child(super::widgets::interactive(
-            row()
-                .key("configure-actions-ring")
-                .role("button")
-                .label("Configure Actions Ring")
-                .h(38.)
-                .center_y()
-                .child(super::theme::label(
-                    "Configure Actions Ring",
-                    14.,
-                    600.,
-                    super::theme::ACCENT,
-                )),
-            true,
-            move |_| crate::ring::configure(origin.clone()),
-        ));
+        let editor = row()
+            .key("configure-actions-ring")
+            .role("button")
+            .label("Configure Actions Ring")
+            .h(45.)
+            .px(12.)
+            .gap(10.)
+            .center_y()
+            .radius(8.)
+            .fill(c(WASH))
+            .child(icon(&super::icons::RING, 22.).color(c(ACCENT)))
+            .child(label("Actions Ring", 14., 610., INK).grow(1.))
+            .child(label("Edit ring  ›", 13., 600., ACCENT));
+        pane = pane.child(super::widgets::interactive(editor, true, move |_| {
+            crate::ring::configure(origin.clone())
+        }));
+    }
+    let mut controls: Vec<_> = p
+        .controls
+        .iter()
+        .filter(|ctl| ctl.is_action() == actions)
+        .collect();
+    if actions {
+        controls.sort_by_key(|c| c.group != "Actions Ring");
+    }
+    if controls.is_empty() && p.error.is_none() && !actions {
+        return pane.child(note(if p.has_actions() {
+            "Open Actions to configure this device."
+        } else {
+            "This device has no adjustable settings."
+        }));
     }
     let target = DeviceId::Peripheral(p.id.clone());
     let mut seen = Vec::new();
-    for ctl in &p.controls {
+    for ctl in &controls {
         if !seen.contains(&ctl.group.as_str()) {
             seen.push(&ctl.group);
-            let group = col()
-                .key(format!("peripheral-group-{}", ctl.group))
-                .py(3.0)
-                .child(caption(ctl.group.to_uppercase()))
-                .children(
-                    p.controls
-                        .iter()
-                        .filter(|c| c.group == ctl.group)
-                        .map(|ctl| control(s, ctl, &target)),
-                );
+            let mut group = col().key(format!("peripheral-group-{}", ctl.group)).py(3.0);
+            if !(actions && ctl.group == "Actions Ring" && p.info.get("Actions Ring").is_some()) {
+                group = group.child(caption(ctl.group.to_uppercase()));
+            }
+            let group = group.children(
+                controls
+                    .iter()
+                    .filter(|c| c.group == ctl.group)
+                    .map(|ctl| control(s, ctl, &target)),
+            );
             pane = pane.child(group);
         }
     }

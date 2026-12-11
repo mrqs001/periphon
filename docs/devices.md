@@ -23,6 +23,8 @@ The shared UI renders toggle, choice and stepped range controls. For example, a 
 {"id":"brightness","group":"Lighting","label":"Brightness","type":"range","value":40,"min":0,"max":100,"step":5,"unit":"%"}
 ```
 
+Controls appear under **Controls** by default. Add `"page": "actions"` to a control for button assignments, shortcut settings or feedback. The **Actions** tab appears automatically when a provider reports an action. Range controls use the device’s reported step for both dragging and the − and + buttons.
+
 The Bose headset has a dedicated BMAP driver and a custom listening-mode editor. New device families can use the general provider interface. A new kind of interaction, such as a custom mode editor, may also need a UI component. [Bose driver](../src/devices/bose_qc_ultra_2/) · [Shared control renderer](../src/ui/widgets.rs)
 
 ## Validate

@@ -1,132 +1,18 @@
 //! Device header, navigation and the shared window shell.
 
 mod bose;
+mod header;
 mod icons;
 mod peripherals;
 mod picker;
 mod theme;
 mod widgets;
 
-use self::icons::{CHEVRON, HEADPHONES};
 use self::theme::{ACCENT, MUTED, SURFACE, WASH, c, label, note, rule};
-use self::widgets::{battery_meter, button, interactive};
+use self::widgets::interactive;
 use crate::protocol::Action;
 use crate::state::{DeviceRef, Page, State};
-use rune::{Color, Cx, El, ScrollSpec, TextStyle, col, el, icon, row, text};
-
-fn header(s: &State) -> El {
-    let d = &s.headset;
-    let (title, eyebrow, glyph, status, connected, battery) = match s.active() {
-        Some(DeviceRef::Bose) => {
-            let status = match d.reconnect_status.as_str() {
-                "connecting" => "Connecting",
-                "disconnecting" => "Disconnecting",
-                _ if d.connected => "Connected",
-                _ => "Disconnected",
-            };
-            (
-                "QuietComfort Ultra",
-                "BOSE  /  2ND GEN".to_string(),
-                &HEADPHONES,
-                status,
-                d.connected,
-                d.battery
-                    .map(u64::from)
-                    .or_else(|| d.vendor.info["battery"].as_u64()),
-            )
-        }
-        Some(DeviceRef::Peripheral(p)) => (
-            p.name.as_str(),
-            p.kind.to_uppercase(),
-            icons::glyph(&p.kind),
-            if p.connected { "Connected" } else { "Offline" },
-            p.connected,
-            p.battery.map(u64::from),
-        ),
-        None => (
-            "Periphon",
-            "DEVICES".to_string(),
-            &icons::DEVICES,
-            if !s.headset_loaded || !s.peripherals_loaded {
-                "Finding devices…"
-            } else {
-                "No devices found"
-            },
-            false,
-            None,
-        ),
-    };
-    let count = s.peripherals.len() + usize::from(s.knows_headset());
-    let chooser_label = format!("Devices · {count}");
-    let chooser = row()
-        .key("choose-device")
-        .role("button")
-        .label("Choose device")
-        .expanded(s.choosing)
-        .h(26.0)
-        .px(8.0)
-        .radius(5.0)
-        .border(1.0, c("#60506F"))
-        .center_y()
-        .gap(5.0)
-        .child(label(chooser_label, 11.0, 570.0, "#E9DEF8"))
-        .child(icon(&CHEVRON, 12.0).color(c("#C7AADF")));
-    let chooser = interactive(chooser, true, |s| {
-        s.choosing = !s.choosing;
-        s.expanded = None;
-        s.slider = None;
-    });
-    let mut connection = row()
-        .gap(7.0)
-        .center_y()
-        .child(el().size(7.0, 7.0).radius(4.0).fill(c(if connected {
-            "#C29AFF"
-        } else {
-            "#948B9F"
-        })))
-        .child(label(status, 12.0, 550.0, "#E9DEF8"));
-    if connected && let Some(battery) = battery {
-        connection = connection
-            .child(el().w(1.0).h(12.0).fill(c("#584961")))
-            .child(battery_meter(battery))
-            .child(label(format!("{battery}%"), 12.0, 550.0, "#E9DEF8"));
-    }
-    row()
-        .key("device-header")
-        .fill(c("#221B2D"))
-        .w_full()
-        .px(23.0)
-        .py(14.0)
-        .gap(13.0)
-        .center_y()
-        .child(icon(glyph, 56.0).color(c("#C5A4F2")))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(5.0)
-                .child(
-                    row()
-                        .center_y()
-                        .justify_between()
-                        .gap(8.0)
-                        .child(
-                            text(eyebrow)
-                                .font(TextStyle::new(10.5, 600.0).mono().tracking(1.3))
-                                .color(c("#C7AADF"))
-                                .truncate(),
-                        )
-                        .child(chooser),
-                )
-                .child(
-                    text(title)
-                        .font(TextStyle::new(25.0, 610.0).tracking(-0.85))
-                        .color(c("#FCF6FF"))
-                        .truncate(),
-                )
-                .child(connection),
-        )
-}
+use rune::{Color, Cx, El, ScrollSpec, col, el, icon, row};
 
 fn tabs(s: &State) -> El {
     let mut bar = row()
@@ -143,6 +29,11 @@ fn tabs(s: &State) -> El {
             (Page::Settings, "Settings"),
             (Page::Device, "Device"),
         ],
+        Some(DeviceRef::Peripheral(p)) if p.has_actions() => &[
+            (Page::Listen, "Controls"),
+            (Page::Actions, "Actions"),
+            (Page::Device, "Device"),
+        ],
         Some(DeviceRef::Peripheral(_)) => &[(Page::Listen, "Controls"), (Page::Device, "Device")],
         None => &[],
     };
@@ -153,7 +44,7 @@ fn tabs(s: &State) -> El {
             .role("tab")
             .label(title)
             .focus_selected(active)
-            .h(44.0)
+            .h(36.0)
             .grow(1.0)
             .justify_end()
             .child(row().center().grow(1.0).child(label(
@@ -183,7 +74,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         (true, _) => (
             picker::view(s),
             if s.peripherals_loaded && s.headset_loaded {
-                "Device discovery"
+                "Discovery complete"
             } else {
                 "Finding devices…"
             },
@@ -203,7 +94,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
                 } else if p.error.is_some() {
                     "Device needs attention"
                 } else {
-                    "Device in sync"
+                    "In sync"
                 },
                 p.connected,
                 Action::RefreshPeripherals,
@@ -211,7 +102,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         }
         (false, Some(DeviceRef::Bose)) => {
             let page = match s.page {
-                Page::Listen => bose::listen(s),
+                Page::Listen | Page::Actions => bose::listen(s),
                 Page::Settings => bose::settings(s),
                 Page::Device => bose::device(s),
             };
@@ -220,7 +111,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
                 if !s.headset.connected {
                     "Headset offline"
                 } else if s.headset.vendor.ready {
-                    "Headset in sync"
+                    "In sync"
                 } else {
                     "Bluetooth connected"
                 },
@@ -237,14 +128,30 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
     } else {
         status
     };
+    let refresh_title = if !s.headset_loaded && s.notice.is_some() {
+        "Retry"
+    } else {
+        "Refresh"
+    };
+    let refresh_button = row()
+        .key("refresh")
+        .role("button")
+        .label(refresh_title)
+        .center()
+        .gap(5.)
+        .px(8.)
+        .h(30.)
+        .radius(6.)
+        .child(icon(&icons::REFRESH, 15.).color(c(ACCENT)))
+        .child(label(refresh_title, 12., 570., ACCENT));
     let footer = row()
         .key("status-bar")
         .w_full()
-        .h(46.0)
+        .h(39.0)
         .center_y()
         .justify_between()
         .px(20.0)
-        .fill(c("#1B1722"))
+        .fill(c("#17151F"))
         .child(
             row()
                 .center_y()
@@ -256,23 +163,16 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
                 })))
                 .child(label(status, 11.5, 530.0, MUTED)),
         )
-        .child(button(
-            "refresh",
-            if !s.headset_loaded && s.notice.is_some() {
-                "Retry"
-            } else {
-                "Refresh"
-            },
-            s.pending.is_none(),
-            refresh,
-        ));
+        .child(interactive(refresh_button, s.pending.is_none(), move |s| {
+            s.act(refresh.clone())
+        }));
     let mut root = col()
         .key("headset")
         .w_full()
         .h_full()
         .min_h(0.0)
         .fill(c(SURFACE))
-        .child(header(s));
+        .child(header::view(s));
     if !choosing {
         root = root.child(tabs(s));
     }
@@ -291,7 +191,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
             .min_h(0.0)
             .w_full()
             .scroll(ScrollSpec::default())
-            .child(col().w_full().px(22.0).py(14.0).child(content)),
+            .child(col().w_full().px(20.0).py(10.0).child(content)),
     );
     if let Some(message) = &s.notice {
         root = root.child(
@@ -304,4 +204,59 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         );
     }
     root.child(rule()).child(footer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::Message;
+    use rune::{Env, Runtime};
+    use serde_json::json;
+    use std::{cell::RefCell, rc::Rc};
+
+    fn click(rt: &mut Runtime<State>, key: &str) {
+        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("missing {key}"));
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+    }
+
+    #[test]
+    fn switch_devices_and_step_the_selected_range() {
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let requests = log.clone();
+        let mut s = State::default();
+        s.forward = Some(Box::new(move |action| {
+            requests.borrow_mut().push(action.request(1))
+        }));
+        s.apply(serde_json::from_value(json!({"event":"peripherals","devices":[
+            {"id":"mouse","kind":"mouse","name":"Mouse","connected":true,
+             "info":{"Actions Ring":"Ready"},"controls":[
+             {"type":"range","id":"dpi","label":"Sensitivity","group":"Pointer","min":200,"max":8000,"step":50,"value":1600}]},
+            {"id":"keys","kind":"keyboard","name":"Keys","connected":true,"controls":[
+             {"type":"range","id":"timeout","label":"Timeout","group":"Lighting","min":5,"max":600,"step":5,"value":45}]}
+        ]})).unwrap());
+        let mut rt = Runtime::new(s, view, (420., 550.), Env::new(true, 1.));
+        rt.frame(0.);
+        click(&mut rt, "dpi-Increase");
+        assert_eq!(
+            log.borrow()[0],
+            json!({"action":"setPeripheral","device":"mouse","key":"dpi","value":1650,"id":1})
+        );
+        rt.state.apply(Message::Reply {
+            id: 0,
+            ok: true,
+            error: None,
+        });
+        rt.frame(0.);
+        click(&mut rt, "nav-Actions");
+        assert!(rt.find("configure-actions-ring").is_some());
+        click(&mut rt, "quick-1");
+        assert!(rt.find("nav-Actions").is_none());
+        click(&mut rt, "timeout-Decrease");
+        assert_eq!(
+            log.borrow()[1],
+            json!({"action":"setPeripheral","device":"keys","key":"timeout","value":40,"id":1})
+        );
+    }
 }

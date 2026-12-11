@@ -86,8 +86,7 @@ fn main() -> io::Result<()> {
         None => {}
     }
     let (tx_b, rx_b) = mpsc::channel();
-    let (tx_h, rx_h) = mpsc::channel();
-    let inputs = thread::spawn(move || input_worker::run(rx_h));
+    let inputs = input_worker::Inputs::start();
     let headphones = thread::spawn(move || bose(rx_b));
     // On session logout systemd signals the entire control group. Allow the
     // input owner to release temporary button diversion before the worker exits.
@@ -120,17 +119,16 @@ fn main() -> io::Result<()> {
             }
             continue;
         }
-        let tx = match q["action"].as_str() {
-            Some("setPeripheral" | "refreshPeripherals") => &tx_h,
-            _ => &tx_b,
+        let sent = match q["action"].as_str() {
+            Some("setPeripheral" | "refreshPeripherals") => inputs.request(q),
+            _ => tx_b.send(q).is_ok(),
         };
-        if tx.send(q).is_err() {
+        if !sent {
             break;
         }
     }
-    drop(tx_h);
     drop(tx_b);
-    let _ = inputs.join();
+    drop(inputs);
     let _ = headphones.join();
     Ok(())
 }

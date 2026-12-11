@@ -25,6 +25,7 @@ struct Launcher {
     profile: Option<String>,
     target: Option<focus::Window>,
     choose_profile: bool,
+    removing: Option<usize>,
     shortcut_form: bool,
     folder_input: Option<rune::TextEdit>,
     picking_folder: bool,
@@ -62,6 +63,7 @@ fn initial() -> Launcher {
 fn refresh(s: &mut Launcher, target: Option<focus::Window>) {
     s.target = target;
     s.choose_profile = false;
+    s.removing = None;
     s.shortcut_form = false;
     s.folder_input = None;
     s.recording = None;

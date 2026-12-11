@@ -32,7 +32,7 @@ pub fn selected(d: &Device) -> io::Result<i8> {
 }
 pub fn descriptor(d: &Device) -> io::Result<Value> {
     Ok(
-        json!({"type":"choice","group":"Actions Ring","label":"Ring feedback on this computer","id":"ring-feedback","value":selected(d)?,"options":PATTERNS.iter().map(|(i,label)|json!({"value":i,"label":label})).collect::<Vec<_>>()}),
+        json!({"type":"choice","page":"actions","group":"Actions Ring","label":"Hover feedback","id":"ring-feedback","value":selected(d)?,"options":PATTERNS.iter().map(|(i,label)|json!({"value":i,"label":label})).collect::<Vec<_>>()}),
     )
 }
 pub fn play(d: &mut Device, pattern: i8) -> io::Result<()> {

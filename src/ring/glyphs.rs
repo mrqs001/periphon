@@ -18,7 +18,11 @@ glyph!(
     SETTINGS,
     "M4 6h5m5 0h6M4 12h10m5 0h1M4 18h2m5 0h9M9 4v4m5 2v4m-8 2v4"
 );
-pub(super) fn action(e: &Entry, active: bool) -> El {
+glyph!(BIN, "M4 6h16M9 6V3h6v3m-9 0 1 14h10l1-14m-8 4v6m4-6v6");
+pub(super) fn remove() -> El {
+    icon(&BIN, 17.).color(color("#B8ABC7"))
+}
+pub(super) fn action(e: &Entry, active: bool, size: f32) -> El {
     let ink = color(if active { "#FFFFFF" } else { "#E8E2ED" });
     let id = match &e.action {
         Action::Application { desktop, .. } => desktop.to_lowercase(),
@@ -46,10 +50,10 @@ pub(super) fn action(e: &Entry, active: bool) -> El {
         None
     };
     if let Some(g) = glyph {
-        icon(g, 23.).color(ink)
+        icon(g, size).color(ink)
     } else {
         text(e.label.chars().take(2).collect::<String>().to_uppercase())
-            .font(TextStyle::new(14., 600.))
+            .font(TextStyle::new(size * 0.61, 600.))
             .color(ink)
     }
 }

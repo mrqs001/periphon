@@ -1,78 +1,41 @@
-//! Device discovery, connection status and selection.
-
-use super::icons::{HEADPHONES, glyph};
+//! Full device list and discovery errors.
 use super::theme::{ACCENT, INK, MUTED, c, caption, label, note, rule};
-use super::widgets::interactive;
-use crate::state::{DeviceId, State};
-use rune::{El, Icon, col, icon, row};
-
-fn device_row(
-    s: &State,
-    target: DeviceId,
-    name: &str,
-    symbol: &'static Icon,
-    online: bool,
-    battery: Option<u8>,
-) -> El {
-    let mut status = if online {
-        "Connected".to_owned()
-    } else {
-        "Offline".to_owned()
-    };
-    if online && let Some(level) = battery {
-        status.push_str(&format!(" · {level}%"));
-    }
-    let key = match &target {
-        DeviceId::Bose => "headset".to_string(),
-        DeviceId::Peripheral(id) => id.clone(),
-    };
-    let row = row()
-        .key(format!("pick-{key}"))
-        .role("button")
-        .label(format!("{name}, {status}"))
-        .min_h(57.0)
-        .w_full()
-        .center_y()
-        .gap(12.0)
-        .px(3.0)
-        .radius(4.0)
-        .child(icon(symbol, 30.0).color(c(ACCENT)))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(label(name, 14.0, 590.0, INK).truncate())
-                .child(label(status, 11.8, 470.0, MUTED)),
-        )
-        .child(label("›", 18.0, 500.0, ACCENT));
-    interactive(row, s.pending.is_none(), move |s| s.select(target.clone()))
-}
+use super::widgets::{battery_meter, interactive};
+use crate::state::State;
+use rune::{El, col, icon, row};
 
 pub(super) fn view(s: &State) -> El {
-    let mut pane = col().gap(6.0).w_full().child(caption("YOUR DEVICES"));
-    if s.knows_headset() {
+    let mut pane = col().gap(6.).w_full().child(caption("CONNECTED DEVICES"));
+    for d in super::header::devices(s) {
+        let target = d.id;
+        let mut line = row()
+            .role("button")
+            .label(format!("Select {}", d.name))
+            .w_full()
+            .min_h(56.)
+            .gap(12.)
+            .px(6.)
+            .center_y()
+            .radius(6.)
+            .child(icon(d.symbol, 30.).color(c(if d.selected { ACCENT } else { MUTED })))
+            .child(
+                col()
+                    .grow(1.)
+                    .min_w(0.)
+                    .gap(3.)
+                    .child(label(d.name, 14., 600., INK).truncate())
+                    .child(label(d.transport, 12., 460., MUTED)),
+            );
+        if let Some(level) = d.battery {
+            line =
+                line.child(battery_meter(level))
+                    .child(label(format!("{level}%"), 12., 550., INK));
+        }
+        line = line.child(label(if d.selected { "✓" } else { "›" }, 16., 600., ACCENT));
         pane = pane
-            .child(device_row(
-                s,
-                DeviceId::Bose,
-                "QuietComfort Ultra",
-                &HEADPHONES,
-                s.headset.connected,
-                s.headset.battery,
-            ))
-            .child(rule());
-    }
-    for p in &s.peripherals {
-        pane = pane
-            .child(device_row(
-                s,
-                DeviceId::Peripheral(p.id.clone()),
-                &p.name,
-                glyph(&p.kind),
-                p.connected,
-                p.battery,
-            ))
+            .child(interactive(line, s.pending.is_none(), move |s| {
+                s.select(target.clone())
+            }))
             .child(rule());
     }
     if s.peripherals.is_empty() && !s.knows_headset() && (s.headset_loaded || s.notice.is_none()) {

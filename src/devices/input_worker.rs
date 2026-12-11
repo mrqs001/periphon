@@ -8,6 +8,39 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+// Commands and provider results wake the same receiver. An idle coordinator
+// can block until a device reports or the UI asks for work.
+enum Event {
+    Request(Value),
+    Report(Report),
+    Stop,
+}
+pub struct Inputs {
+    events: Sender<Event>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+impl Inputs {
+    pub fn start() -> Self {
+        let (events, rx) = mpsc::channel();
+        let out = events.clone();
+        let thread = thread::spawn(move || run(rx, out));
+        Self {
+            events,
+            thread: Some(thread),
+        }
+    }
+    pub fn request(&self, request: Value) -> bool {
+        self.events.send(Event::Request(request)).is_ok()
+    }
+}
+impl Drop for Inputs {
+    fn drop(&mut self) {
+        let _ = self.events.send(Event::Stop);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
 struct Report {
     family: &'static str,
     devices: io::Result<Vec<Value>>,
@@ -45,7 +78,7 @@ fn poll(
     family: &'static str,
     mut provider: Box<dyn Provider>,
     rx: Receiver<Value>,
-    send: Sender<Report>,
+    send: Sender<Event>,
 ) {
     let mut due = Instant::now();
     loop {
@@ -76,11 +109,11 @@ fn poll(
             *result = Err(io::Error::other(e.to_string()));
         }
         if send
-            .send(Report {
+            .send(Event::Report(Report {
                 family,
                 devices,
                 reply,
-            })
+            }))
             .is_err()
         {
             break;
@@ -88,8 +121,7 @@ fn poll(
         due = Instant::now() + Duration::from_secs(5);
     }
 }
-pub fn run(rx: Receiver<Value>) {
-    let (out, reports) = mpsc::channel();
+fn run(rx: Receiver<Event>, out: Sender<Event>) {
     let mut families = HashMap::new();
     let mut joins = vec![];
     for &(family, make) in PROVIDERS {
@@ -103,9 +135,9 @@ pub fn run(rx: Receiver<Value>) {
     let mut states = BTreeMap::new();
     let mut errors = BTreeMap::new();
     let mut last = Value::Null;
-    loop {
-        match rx.recv_timeout(Duration::from_millis(40)) {
-            Ok(q) => {
+    while let Ok(event) = rx.recv() {
+        match event {
+            Event::Request(q) => {
                 let id = q["id"].as_u64().unwrap_or_default();
                 let mut count = 0;
                 for (&name, tx) in &families {
@@ -128,35 +160,34 @@ pub fn run(rx: Receiver<Value>) {
                     pending.insert(id, (count, None::<String>));
                 }
             }
-            Err(RecvTimeoutError::Disconnected) => break,
-            _ => {}
-        }
-        for r in reports.try_iter() {
-            match r.devices {
-                Ok(rows) => {
-                    states.insert(r.family, rows);
-                    errors.remove(r.family);
+            Event::Stop => break,
+            Event::Report(r) => {
+                match r.devices {
+                    Ok(rows) => {
+                        states.insert(r.family, rows);
+                        errors.remove(r.family);
+                    }
+                    Err(e) => {
+                        states.remove(r.family);
+                        errors.insert(r.family, e.to_string());
+                    }
                 }
-                Err(e) => {
-                    states.remove(r.family);
-                    errors.insert(r.family, e.to_string());
+                let event = snapshot(&states, &errors);
+                if event != last || r.reply.is_some() {
+                    println!("{event}");
+                    last = event
                 }
-            }
-            let event = snapshot(&states, &errors);
-            if event != last || r.reply.is_some() {
-                println!("{event}");
-                last = event
-            }
-            if let Some((id, result)) = r.reply
-                && let Some((count, error)) = pending.get_mut(&id)
-            {
-                if let Err(e) = result {
-                    *error = Some(e.to_string())
-                }
-                *count -= 1;
-                if *count == 0 {
-                    println!("{}", json!({"id":id,"ok":error.is_none(),"error":error}));
-                    pending.remove(&id);
+                if let Some((id, result)) = r.reply
+                    && let Some((count, error)) = pending.get_mut(&id)
+                {
+                    if let Err(e) = result {
+                        *error = Some(e.to_string())
+                    }
+                    *count -= 1;
+                    if *count == 0 {
+                        println!("{}", json!({"id":id,"ok":error.is_none(),"error":error}));
+                        pending.remove(&id);
+                    }
                 }
             }
         }
