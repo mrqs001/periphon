@@ -11,6 +11,11 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+const DEVICE_NAME: u16 = 0x0005;
+const REPLY_TIMEOUT: Duration = Duration::from_millis(950);
+const BOLT_WAKE_TIMEOUT: Duration = Duration::from_millis(2200);
+
 pub struct Endpoint {
     pub software_id: u8,
     file: File,
@@ -43,7 +48,7 @@ impl Endpoint {
     }
     pub fn call(&mut self, feature: u16, function: u8, args: &[u8]) -> io::Result<Vec<u8>> {
         let index = self.feature(feature)?;
-        let data = self.exchange(index, function, args)?;
+        let data = self.exchange(index, function, args, REPLY_TIMEOUT)?;
         let minimum = match (feature, function) {
             (3, 0) | (0x2201, 2) | (0x1b04, 2) => 5,
             (0x2201, 1) | (0x4531, 0) => 7,
@@ -67,7 +72,17 @@ impl Endpoint {
                 Ok(*i)
             };
         }
-        let i = self.exchange(0, 0, &feature.to_be_bytes())?[0];
+        // Discovery starts with the name lookup. An idle Bolt keyboard can
+        // take over a second to answer it. Never replay a write to wake it.
+        let timeout = if self.transport == "Logi Bolt"
+            && feature == DEVICE_NAME
+            && self.features.is_empty()
+        {
+            BOLT_WAKE_TIMEOUT
+        } else {
+            REPLY_TIMEOUT
+        };
+        let i = self.exchange(0, 0, &feature.to_be_bytes(), timeout)?[0];
         self.features.insert(feature, i);
         if i == 0 {
             Err(io::Error::other("Feature unavailable"))
@@ -93,7 +108,13 @@ impl Endpoint {
             }
         }
     }
-    fn exchange(&mut self, index: u8, function: u8, args: &[u8]) -> io::Result<Vec<u8>> {
+    fn exchange(
+        &mut self,
+        index: u8,
+        function: u8,
+        args: &[u8],
+        timeout: Duration,
+    ) -> io::Result<Vec<u8>> {
         if args.len() > 16 {
             return Err(io::Error::other("Oversized HID++ request"));
         }
@@ -102,7 +123,7 @@ impl Endpoint {
         msg[4..4 + args.len()].copy_from_slice(args);
         self.pump();
         self.file.write_all(&msg)?;
-        let deadline = Instant::now() + Duration::from_millis(950);
+        let deadline = Instant::now() + timeout;
         let mut b = [0; 64];
         while Instant::now() < deadline {
             match self.file.read(&mut b) {
@@ -137,13 +158,13 @@ impl Endpoint {
         Ok(format!("{unit:08x}"))
     }
     fn name(&mut self) -> io::Result<String> {
-        let size = usize::from(self.call(5, 0, &[])?[0]);
+        let size = usize::from(self.call(DEVICE_NAME, 0, &[])?[0]);
         if size == 0 || size > 100 {
             return Err(io::Error::other("Invalid device name"));
         }
         let mut bytes = Vec::new();
         while bytes.len() < size {
-            let part = self.call(5, 1, &[bytes.len() as u8])?;
+            let part = self.call(DEVICE_NAME, 1, &[bytes.len() as u8])?;
             bytes.extend_from_slice(&part[..(size - bytes.len()).min(part.len())]);
         }
         Ok(String::from_utf8_lossy(&bytes).into_owned())
@@ -287,19 +308,55 @@ pub fn discover(listen: bool) -> io::Result<Vec<Device>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn ring_emits_on_rising_edge_for_its_slot_and_feature_only() {
-        let mut d = Endpoint {
+    fn test_endpoint(file: File) -> Endpoint {
+        Endpoint {
             software_id: 9,
-            file: File::open("/dev/null").unwrap(),
+            file,
             slot: 3,
             features: HashMap::new(),
             transport: "Logi Bolt",
             location: String::new(),
             pressed: false,
             ring_edges: vec![],
-            ring_index: Some(13),
-        };
+            ring_index: None,
+        }
+    }
+
+    #[test]
+    fn bolt_discovery_accepts_a_late_wake_reply() {
+        use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+
+        let (client, receiver) = UnixDatagram::pair().unwrap();
+        client.set_nonblocking(true).unwrap();
+        receiver
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut ep = test_endpoint(File::from(OwnedFd::from(client)));
+        let fixture = thread::spawn(move || {
+            let mut msg = [0; 20];
+            for (index, function, data) in [
+                (0, 0, &[5u8][..]),
+                (5, 0, &[9][..]),
+                (5, 1, &b"MX Keys S"[..]),
+            ] {
+                receiver.recv(&mut msg).unwrap();
+                assert_eq!(msg[..4], [0x11, 3, index, function << 4 | 9]);
+                if index == 0 {
+                    assert_eq!(msg[4..6], [0, 5]);
+                    thread::sleep(Duration::from_millis(1100));
+                }
+                msg[4..4 + data.len()].copy_from_slice(data);
+                receiver.send(&msg).unwrap();
+            }
+        });
+        assert_eq!(ep.name().unwrap(), "MX Keys S");
+        fixture.join().unwrap();
+    }
+
+    #[test]
+    fn ring_emits_on_rising_edge_for_its_slot_and_feature_only() {
+        let mut d = test_endpoint(File::open("/dev/null").unwrap());
+        d.ring_index = Some(13);
         for msg in [
             [17, 1, 13, 0, 1, 160, 0, 0],
             [17, 3, 14, 0, 1, 160, 0, 0],
