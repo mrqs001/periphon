@@ -17,6 +17,16 @@ struct RcAddress {
     addr: [u8; 6],
     channel: u8,
 }
+
+// The same QC Ultra 2 can accept BMAP on 2 in one session and only on 1
+// in another. Limit fallback to opening the transport. Never replay a command.
+fn open_port<T>(mut open: impl FnMut(u8) -> io::Result<T>) -> io::Result<T> {
+    match open(2) {
+        Err(e) if matches!(e.raw_os_error(), Some(libc::ECONNREFUSED | libc::EBUSY)) => open(1),
+        result => result,
+    }
+}
+
 impl Channel {
     pub fn connect(address: &str) -> io::Result<Self> {
         let bytes: Vec<_> = address
@@ -24,12 +34,21 @@ impl Channel {
             .rev()
             .map(|b| u8::from_str_radix(b, 16).map_err(io::Error::other))
             .collect::<io::Result<_>>()?;
+        let addr = bytes
+            .try_into()
+            .map_err(|_| io::Error::other("Invalid Bluetooth address"))?;
+        let mut c = open_port(|channel| Self::open(addr, channel))?;
+        if !c.get((0, 3))?.starts_with(&[0x40, 0x82]) {
+            return Err(io::Error::other("Unrecognized headphone product"));
+        }
+        Ok(c)
+    }
+
+    fn open(addr: [u8; 6], channel: u8) -> io::Result<Self> {
         let addr = RcAddress {
             family: libc::AF_BLUETOOTH as _,
-            addr: bytes
-                .try_into()
-                .map_err(|_| io::Error::other("Invalid Bluetooth address"))?,
-            channel: 2,
+            addr,
+            channel,
         };
         // RFCOMM uses a Linux stream fd. TcpStream only supplies ordinary fd I/O and socket timeouts.
         let fd = unsafe {
@@ -72,14 +91,10 @@ impl Channel {
         }
         socket.set_nonblocking(false)?;
         socket.set_write_timeout(Some(Duration::from_secs(2)))?;
-        let mut c = Self {
+        Ok(Self {
             socket,
             buf: vec![],
-        };
-        if !c.get((0, 3))?.starts_with(&[0x40, 0x82]) {
-            return Err(io::Error::other("Unrecognized headphone product"));
-        }
-        Ok(c)
+        })
     }
     fn take(&mut self) -> Option<(Key, u8, Vec<u8>)> {
         if self.buf.len() < 4 {
@@ -171,5 +186,57 @@ impl Channel {
             }
         })?;
         Ok(records)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normal_connection_uses_only_the_primary_port() {
+        let mut attempts = Vec::new();
+        let port = open_port(|n| {
+            attempts.push(n);
+            Ok(n)
+        })
+        .unwrap();
+        assert_eq!(port, 2);
+        assert_eq!(attempts, [2]);
+    }
+
+    #[test]
+    fn refused_or_busy_primary_uses_the_second_port_once() {
+        for error in [libc::ECONNREFUSED, libc::EBUSY] {
+            let mut attempts = Vec::new();
+            let port = open_port(|n| {
+                attempts.push(n);
+                if n == 2 {
+                    Err(io::Error::from_raw_os_error(error))
+                } else {
+                    Ok(n)
+                }
+            })
+            .unwrap();
+            assert_eq!(port, 1);
+            assert_eq!(attempts, [2, 1]);
+        }
+    }
+
+    #[test]
+    fn stops_after_both_ports_or_a_non_port_error() {
+        for (error, expected) in [
+            (libc::ECONNREFUSED, 2),
+            (libc::EACCES, 1),
+            (libc::ENETDOWN, 1),
+        ] {
+            let mut attempts = 0;
+            let result = open_port::<()>(|_| {
+                attempts += 1;
+                Err(io::Error::from_raw_os_error(error))
+            });
+            assert_eq!(result.unwrap_err().raw_os_error(), Some(error));
+            assert_eq!(attempts, expected);
+        }
     }
 }

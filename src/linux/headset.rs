@@ -119,7 +119,11 @@ impl Headset {
                 .and_then(|ch| ch.snapshot())
                 .unwrap_or_else(|e| {
                     self.session = None;
-                    json!({"error":e.to_string()})
+                    if matches!(e.raw_os_error(), Some(libc::ECONNREFUSED | libc::EBUSY)) {
+                        json!({"error":"Headset controls unavailable. Retrying automatically…"})
+                    } else {
+                        json!({"error":e.to_string()})
+                    }
                 });
         } else {
             self.session = None
